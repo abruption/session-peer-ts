@@ -1,5 +1,24 @@
 # Python compatibility and npm migration
 
+<a id="mcp-in-070"></a>
+## Optional MCP in TypeScript 0.7.0
+
+The [0.7.0 release](https://github.com/abruption/session-peer-ts/releases/tag/v0.7.0)
+publishes the core `session-peer` npm package. The same source includes a
+separate opt-in stdio companion, `session-peer-mcp`, which requires exactly
+`session-peer@0.7.0`. The core CLI does not install or load the MCP SDK. The
+core release is not evidence of companion publication. Verify availability
+separately, or use reviewed matching source tarballs as described in the
+[companion guide](https://github.com/abruption/session-peer-ts/blob/068edf31359d2b1688bceb3aa8a9da0ee452e1b7/packages/session-peer-mcp/README.md).
+
+Without an operator policy, the companion can only list local Claude sessions;
+sending is disabled. With an explicit policy, list and send are granted
+independently for a named destination and allowed agent. Sending, including a
+send dry-run, requires permission for the selected destination and agent. A selected policy that
+is missing or invalid prevents startup. Existing host approval, SSH trust and
+native execution boundaries still apply, as described in the
+[execution and MCP contract](docs/design/execution-and-mcp.md). This does not
+add wake/resume, Antigravity, automatic ACK, or a broader hosted Relay workflow.
 
 ## 0.5.2 storage guards and release consistency — 2026-10-30 KST
 
@@ -20,7 +39,7 @@ Conservative project/selector inspection can reject unused settings. These
 refusals are not new platform/native/MDM/ACK qualification; see the
 [storage scope](docs/api.md#codex-storage-configuration).
 
-The current feature matrix below retains its exact dated TS/Python comparison
+The feature matrix below retains its exact dated TS/Python comparison
 baseline and explicit defer decisions; it is not silently repinned to a newer
 Python oracle. The source-only current-version updater changes registered
 current spans while preserving historical evidence and independent pins.
@@ -88,7 +107,7 @@ remain separate platform/collector extensions. Published skill 0.2.1 remains
 the installation pin; runtime publication is not companion-skill publication.
 
 <a id="current-scoped-feature-matrix"></a>
-## Current scoped feature matrix
+## Dated scoped feature matrix
 
 Current source/package version: **0.7.0**.
 
@@ -98,7 +117,8 @@ and Python **1.3.2** source
 [`f5e7c49554ff02771990a151e00b52f2abf3df0a`](https://github.com/abruption/session-peer/tree/f5e7c49554ff02771990a151e00b52f2abf3df0a),
 also the [published Python v1.3.2 release](https://github.com/abruption/session-peer/releases/tag/v1.3.2).
 The version display above is maintained separately; changing it does not refresh
-this dated source review. This matrix describes the reviewed TS baseline;
+this dated source review. For 0.7.0 MCP availability and scope, see the
+[optional MCP note](#mcp-in-070). This matrix describes the reviewed TS baseline;
 branch proposals and later publications require their own evidence. Source and
 GitHub-state inspection adds no test, live delivery, ACK or platform qualification.
 
@@ -121,7 +141,8 @@ An issue or Python feature alone does not authorize implementation.
 | Public execution API | Package root exports pure protocol helpers, not a reusable execution/adapter API | Partial; [#24](https://github.com/abruption/session-peer-ts/issues/24) retains validation, permission and single-attempt boundaries |
 | Companion skill | Separately installed TS skill with immutable guidance pin and finite exact metadata profiles | Intentional difference; runtime publication does not publish/update the skill or authenticate its contents |
 | Paired devices, relay and recovery | Python exposes optional device/relay/setup workflows; TS has no equivalent | Not planned; [#29](https://github.com/abruption/session-peer-ts/issues/29), [#30](https://github.com/abruption/session-peer-ts/issues/30), [#31](https://github.com/abruption/session-peer-ts/issues/31), [#32](https://github.com/abruption/session-peer-ts/issues/32) are closed as not planned; historical Planned rows below are not the current roadmap |
-| Wake, Antigravity and MCP integration | No TS wake/resume, Antigravity adapter or policy-restricted MCP server | Undecided implementation scope; [#27](https://github.com/abruption/session-peer-ts/issues/27), [#28](https://github.com/abruption/session-peer-ts/issues/28), [#26](https://github.com/abruption/session-peer-ts/issues/26) track separate work; no inferred Python feature parity |
+| Wake and Antigravity | No TS wake/resume or Antigravity adapter | Undecided implementation scope in this baseline; [#27](https://github.com/abruption/session-peer-ts/issues/27) and [#28](https://github.com/abruption/session-peer-ts/issues/28) track separate work |
+| MCP integration | No policy-restricted MCP server in this baseline | [#26](https://github.com/abruption/session-peer-ts/issues/26) is covered separately by the [optional 0.7.0 companion](#mcp-in-070); no inferred Python feature parity |
 | Newer Python convenience workflows | Route presets/saved recipients, explain, explicit trusted SSH config and persistent per-version runtime-notice dismissal are absent from the [TS command/options inventory](https://github.com/abruption/session-peer-ts/blob/90481b148584926ea328ed956327f3050d9be9cb/src/cli.ts#L19-L29) | Undecided eventual scope; explicit defer decisions below |
 
 The published 0.5.1 storage coverage gap above is separate from the #166
@@ -489,6 +510,10 @@ Windows support, WSL/POSIX SSH and TS native Windows SSH are separate paths.
 
 ## Migrating a workflow to npm
 
+These steps retain their historical 0.3.x comparison and installation examples.
+For the separate TypeScript MCP option in a current migration, see
+[optional MCP in 0.7.0](#mcp-in-070).
+
 1. **Inspect command ownership.** Run `type -a session-peer` (POSIX) or
    `Get-Command session-peer -All` (PowerShell), then `session-peer --version`.
    Record the Python interpreter/venv or owning uv/pipx/package manager before
@@ -521,11 +546,14 @@ Windows support, WSL/POSIX SSH and TS native Windows SSH are separate paths.
    the size limits above. In TS 0.3.0, repeat `--host` for ordered per-host
    results; the single-host result stays flat. TS 0.2.1 and earlier lacked
    multi-host aggregation.
-6. **Keep unsupported workflows on an explicit Python path.** Remote updates,
-   MCP, wake, Antigravity and paired devices need their existing implementation
-   until their issues are delivered. Doctor is available in 0.2.0; 0.1.0 lacked this command. Updating npm does not update Python, skills,
-   external Relay infrastructure or a remote host automatically. To return to
-   Python, select its recorded path or uninstall only the npm-owned installation.
+6. **Keep workflows outside this baseline on their existing implementation.**
+   Remote updates, MCP, wake, Antigravity and paired devices were outside the
+   TS 0.3.x migration steps. For a later MCP migration, compare the specific
+   workflow against the [0.7.0 companion's policy boundary](#mcp-in-070)
+   instead of assuming Python parity. Doctor is available in 0.2.0; 0.1.0 lacked
+   this command. Updating npm does not update Python, skills, external Relay
+   infrastructure or a remote host automatically. To return to Python, select
+   its recorded path or uninstall only the npm-owned installation.
 
 ## Handoff v1 design candidate — #69
 

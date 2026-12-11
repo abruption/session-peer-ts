@@ -79,8 +79,13 @@ source behavior is not retroactively available in the published 0.1.0 package.
 - Refuse ambiguous targets and uncertain ownership; never automatically retry
   an uncertain submission.
 
-Not implemented: Relay transport, MCP, wake/resume,
-Antigravity or automatic updates. Unsupported commands fail explicitly; this is not a general orchestrator.
+The core CLI does not bundle MCP. The separate [optional 0.7.0 MCP companion](../PARITY.md#mcp-in-070)
+requires the exact matching core version and defaults to local Claude listing
+only; sending requires an explicit destination and agent grant. The core npm
+release does not establish companion publication.
+
+Not implemented: Relay transport, wake/resume, Antigravity or automatic updates.
+Unsupported commands fail explicitly; this is not a general orchestrator.
 
 Planned client gaps are tracked in the [versioned compatibility matrix and npm migration guide](../PARITY.md); a plan is not an available feature. Relay server/hosted-service delivery remains outside this client's scope.
 
