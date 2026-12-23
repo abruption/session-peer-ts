@@ -33,7 +33,8 @@ export function parseProcStat(text: string) {
   if (fields.length < 20 || !/^[A-Za-z]$/.test(fields[0]!)) refuse();
   return { state: fields[0]!, ppid: Number(decimal(fields[1])), pgrp: Number(decimal(fields[2])), starttime: decimal(fields[19]).toString() };
 }
-// Real, effective, saved and filesystem UIDs must all be the caller's UID.
+// Pure parser shared with Claude discovery. Real, effective, saved and
+// filesystem UIDs must agree. The caller checks the resulting identity.
 export function parseProcStatusUid(text: string): number {
   const rows = text.split('\n').filter(line => line.startsWith('Uid:'));
   const match = rows.length === 1 ? /^Uid:\t(\d+)\t(\d+)\t(\d+)\t(\d+)$/.exec(rows[0]!) : null;

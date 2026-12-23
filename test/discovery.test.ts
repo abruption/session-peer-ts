@@ -83,6 +83,98 @@ test('optional absent, empty installed DB, and required absent homes have distin
   assert.equal(installed.discovery.codex.homes[0].sessionCount, 0);
 });
 
+test('list skips relocated Codex storage and keeps supported homes without revealing config values', t => {
+  const f = fixture(t);
+  const home = f.database(f.home, 2, 0, 'stale');
+  const relocated = f.database(join(f.root, 'private-location'), 3, 0, 'relocated');
+  writeFileSync(join(home, 'config.toml'), '"sqlite_home" = ' + JSON.stringify(relocated));
+  const explicit = f.invoke(['list', '--agent', 'codex', '--codex-home', home, '--all']);
+  assert.equal(explicit.ok, false);
+  assert.equal(explicit.codexHome, home);
+  assert.deepEqual(explicit.sessions, []);
+  assert.equal(explicit.discovery.codex.status, 'error');
+  assert.deepEqual(explicit.discovery.codex.homes, [{
+    codexHome: home, stateDb: join(home, 'state_5.sqlite'), sources: ['argument'],
+    status: 'error', code: 'unsupported_codex_sqlite_home', error: 'unsupported_codex_sqlite_home',
+  }]);
+  assert.ok(!JSON.stringify(explicit).includes(JSON.stringify(relocated).slice(1, -1)));
+
+  const healthy = f.database(join(f.root, 'healthy'));
+  writeFileSync(join(healthy, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n# sqlite_home = "ignored"\n[profiles.local]\nsqlite_home = "nested"');
+  process.env.SESSION_PEER_CODEX_HOMES = JSON.stringify([healthy]);
+  const mixed = f.invoke(['list', '--agent', 'codex']);
+  assert.equal(mixed.ok, false);
+  assert.deepEqual(mixed.sessions.map((s: any) => s.codexHome), [healthy]);
+  assert.equal(mixed.discovery.codex.homes[0].code, 'unsupported_codex_sqlite_home');
+  assert.equal(mixed.discovery.codex.homes[1].sessionCount, 1);
+  assert.ok(!JSON.stringify(mixed).includes(JSON.stringify(relocated).slice(1, -1)));
+  rmSync(join(home, 'state_5.sqlite'));
+  assert.equal(f.invoke().discovery.codex.homes[0].code, 'unsupported_codex_sqlite_home');
+});
+
+test('list accepts the config size boundary and preserves missing-home diagnostics', async t => {
+  const f = fixture(t);
+  writeFileSync(f.home, 'not a directory');
+  assert.equal((await listing('codex', undefined, false)).discovery.codex!.status, 'not_installed');
+  const missing = await listing('codex', f.home, false);
+  assert.equal((missing.discovery.codex!.homes as any[])[0].code, 'state_db_missing');
+  rmSync(f.home);
+  writeFileSync(join(f.database(), 'config.toml'), 'model = "fixture"\n#'.padEnd(1024 * 1024, 'x'));
+  const result = await listing('codex', f.home, false);
+  assert.equal(result.ok, true);
+  assert.equal(result.sessions[0]!.id, id);
+});
+
+test('list discards a snapshot if the home starts redirecting storage during discovery', async t => {
+  const f = fixture(t);
+  const path = join(f.database(), 'state_5.sqlite');
+  const stat = fs.statSync;
+  let probes = 0;
+  t.mock.method(fs, 'statSync', ((file: any, ...args: any[]) => {
+    const result = (stat as any)(file, ...args);
+    if (file === path) {
+      probes++;
+      writeFileSync(join(f.home, 'config.toml'), 'sqlite_home = "PRIVATE-SENTINEL"');
+    }
+    return result;
+  }) as typeof fs.statSync);
+  syncBuiltinESMExports();
+  for (let n = 0; n < 2; n++) {
+    const result = await listing('codex', f.home, false);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.sessions, []);
+    assert.equal((result.discovery.codex!.homes as any[])[0].code, 'unsupported_codex_sqlite_home');
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE-SENTINEL/);
+  }
+  assert.equal(probes, 1, 'an already redirected home must skip the default database probe');
+});
+
+test('unreadable Codex home config suppresses only that home and never leaks parser details', async t => {
+  const f = fixture(t);
+  const config = join(f.database(), 'config.toml');
+  const healthy = f.database(join(f.root, 'healthy'));
+  process.env.SESSION_PEER_CODEX_HOMES = JSON.stringify([healthy]);
+  const check = async () => {
+    const result = await listing('codex', undefined, false);
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.sessions.map(s => s.codexHome), [healthy]);
+    assert.equal((result.discovery.codex!.homes as any[])[0].code, 'codex_config_unreadable');
+    assert.doesNotMatch(JSON.stringify(result), /PRIVATE-SENTINEL|config\.toml/);
+  };
+  for (const invalid of ['key = "PRIVATE-SENTINEL', Buffer.from([0xff]), Buffer.alloc(1024 * 1024 + 1, 32)]) {
+    writeFileSync(config, invalid);
+    await check();
+  }
+  rmSync(config);
+  mkdirSync(config);
+  await check();
+  if (process.platform !== 'win32') {
+    rmSync(config, { recursive: true });
+    symlinkSync(join(f.root, 'PRIVATE-SENTINEL'), config);
+    await check();
+  }
+});
+
 test('combined/filter/all listing never connects to a reachable inbox or mutates saved state', async t => {
   const f = fixture(t); f.database();
   const sessions = join(f.root, '.claude', 'sessions'); mkdirSync(sessions, { recursive: true });

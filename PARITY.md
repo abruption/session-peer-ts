@@ -31,6 +31,22 @@ native execution boundaries still apply, as described in the
 [execution and MCP contract](docs/design/execution-and-mcp.md). This does not
 add wake/resume, Antigravity, automatic ACK, or a broader hosted Relay workflow.
 
+## Codex list storage checks in source
+
+For [#201](https://github.com/abruption/session-peer-ts/issues/201), a home
+with a root `sqlite_home` or an unreadable configuration now reports a
+[per-home error](docs/api.md#codex-storage-configuration) instead of listing
+stale default records. Other homes remain visible. Offline fixtures cover
+explicit and mixed-home listings. This does not extend native storage support
+or change the pinned ordinary Python comparison.
+
+## Claude PID reuse in source
+
+For [#205](https://github.com/abruption/session-peer-ts/issues/205), Linux and
+macOS discovery can isolate a caller-owned registration for a PID now held by
+another user. See the [ownership checks](docs/api.md#claude-process-ownership-in-discovery).
+Fixtures cover listing, doctor and send dry-run. Windows behavior is unchanged.
+
 ## 0.5.2 storage guards and release consistency — 2026-10-30 KST
 
 The 0.5.2 source carries the storage guards and scoped maintenance work from

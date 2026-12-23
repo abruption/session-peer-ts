@@ -63,6 +63,158 @@ async function inbox(t: TestContext, root: string) {
 const found = () => claude(true) as { sessions: Record<string, unknown>[]; discovery: { claude: { status: string; errors?: string[] } } };
 const refuse = (code: string) => (error: { code?: string }) => error.code === code;
 
+for (const platform of ['linux', 'darwin']) {
+  test(platform + ' isolates a foreign Claude PID only with consistent owner evidence', { skip: actualPlatform === 'win32' }, async t => {
+    const f = fixture(t, platform), socket = await inbox(t, f.root), directory = f.directory();
+    const stale = 2_000_000_000, own = process.getuid!(), foreign = own === 0 ? 501 : 0;
+    f.record(directory, process.pid, socket.path, 'target');
+    f.record(directory, stale, join(f.root, 'old-inbox'), 'target');
+    const kill = process.kill, open = fs.openSync, spawn = childProcess.spawnSync;
+    let signalError = 'EPERM', owner = String(foreign), changeOwner = false, inconsistent = false;
+    t.mock.method(process, 'kill', ((pid: number, signal: number) => {
+      if (pid === stale && signal === 0 && changeOwner) return true;
+      if (pid === stale && signal === 0) throw Object.assign(new Error('PRIVATE-SENTINEL'), { code: signalError });
+      return kill(pid, signal);
+    }) as typeof process.kill);
+    if (platform === 'linux') {
+      const status = join(f.root, 'status');
+      t.mock.method(fs, 'openSync', ((file: string, ...args: any[]) => {
+        if (file === '/proc/' + stale + '/status') {
+          if (owner === 'gone') throw Object.assign(new Error('PRIVATE-SENTINEL'), { code: 'ENOENT' });
+          if (owner === 'replaced') changeOwner = true;
+          const value = changeOwner ? String(foreign) : owner;
+          fs.writeFileSync(status, 'Name:\tfixture\nUid:\t' + [value, value, inconsistent ? own : value, value].join('\t') + '\n');
+          file = status;
+        }
+        return (open as any)(file, ...args);
+      }) as typeof fs.openSync);
+    } else {
+      t.mock.method(childProcess, 'spawnSync', ((file: string, args: string[], options: any) => {
+        if (file !== '/bin/ps') return (spawn as any)(file, args, options);
+        assert.ok(args.includes(String(stale)));
+        assert.ok(!args.includes(String(process.pid)));
+        assert.ok(options.maxBuffer > 0 && options.timeout > 0);
+        if (owner === 'gone') return aclResult('', { status: 1 });
+        if (owner === 'replaced') changeOwner = true;
+        const value = changeOwner ? String(foreign) : owner;
+        return aclResult([stale, value, value, inconsistent ? own : value].join(' ') + '\n');
+      }) as any);
+    }
+    syncBuiltinESMExports();
+    const all = found();
+    assert.equal(all.discovery.claude.status, 'ok');
+    const row = all.sessions.find(s => s.pid === stale)!;
+    assert.equal(row.alive, false); assert.equal(row.reachable, false);
+    assert.equal(row.staleReason, 'process_owner_mismatch');
+    assert.deepEqual((claude(false) as any).sessions.map((s: any) => s.pid), [process.pid]);
+    const doctor = diagnoseClaude();
+    assert.equal(doctor.ready, true); assert.equal(doctor.unknownInspections, 0);
+    assert.equal(doctor.staleRecords, 1); assert.equal(doctor.availableInboxes, 1);
+    const dry = () => send({ to: 'target', message: 'fixture', dryRun: true });
+    assert.equal((await dry()).status, 'validated');
+    await assert.rejects(send({ to: String(stale), message: 'fixture', dryRun: true }), refuse('no_reachable_target'));
+    for (owner of [String(own), '4294967295', 'invalid', 'gone']) {
+      const value = found();
+      assert.equal(value.discovery.claude.status, 'error');
+      assert.equal(value.sessions.find(s => s.pid === stale)!.staleReason, 'process_unverified');
+      assert.equal(diagnoseClaude().unknownInspections, 1);
+      assert.doesNotMatch(JSON.stringify(value), /PRIVATE-SENTINEL/);
+      await assert.rejects(dry(), refuse('claude_discovery_incomplete'));
+    }
+    owner = 'replaced';
+    await assert.rejects(dry(), refuse('claude_discovery_incomplete'));
+    changeOwner = false; owner = String(foreign); inconsistent = true;
+    await assert.rejects(dry(), refuse('claude_discovery_incomplete'));
+    inconsistent = false; signalError = 'EIO';
+    await assert.rejects(dry(), refuse('claude_discovery_incomplete'));
+    signalError = 'ESRCH';
+    assert.equal((await dry()).status, 'validated');
+    signalError = 'EPERM';
+    f.record(directory, stale, socket.path, 'other');
+    await assert.rejects(dry(), refuse('claude_discovery_incomplete'));
+    socket.untouched();
+  });
+}
+
+test('denied macOS PIDs share a bounded probe and incomplete ownership remains unverified', { skip: actualPlatform === 'win32' }, t => {
+  const f = fixture(t), dir = f.directory(), ids = [1000001, 1000002];
+  for (const pid of ids) f.record(dir, pid, '');
+  const own = process.getuid!(), other = own === 0 ? 501 : 0;
+  const line = (pid: number) => [pid, other, other, other].join(' ') + '\n';
+  const complete = ids.map(line).join('');
+  let output = complete, probes = 0;
+  t.mock.method(process, 'kill', () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); });
+  t.mock.method(childProcess, 'spawnSync', ((file: string, args: string[]) => {
+    assert.equal(file, '/bin/ps');
+    assert.equal(args[args.indexOf('-p') + 1], ids.join(','));
+    probes++;
+    return aclResult(output);
+  }) as any);
+  syncBuiltinESMExports();
+  assert.equal(diagnoseClaude().staleRecords, 2);
+  assert.equal(probes, 1);
+  output = line(ids[0]!);
+  assert.equal(diagnoseClaude().unknownInspections, 1);
+  for (output of [complete + line(ids[0]!), complete + line(1000003), complete.trimEnd()]) {
+    assert.equal(diagnoseClaude().unknownInspections, 2);
+  }
+  const before = probes;
+  output = complete;
+  const posixProcess = process as Required<Pick<NodeJS.Process, 'getuid' | 'geteuid'>>;
+  t.mock.method(posixProcess, 'geteuid', () => other);
+  assert.equal(diagnoseClaude().unknownInspections, 2);
+  t.mock.method(posixProcess, 'getuid', () => other);
+  assert.equal(diagnoseClaude().unknownInspections, 2);
+  assert.equal(probes, before, 'different caller credentials and foreign records cannot authorize exclusion');
+});
+
+test('Linux reads the bounded UID record of the fixture process and keeps same-owner denial unknown',
+  { skip: actualPlatform !== 'linux' }, t => {
+  const f = fixture(t, 'linux');
+  f.record(f.directory(), process.pid, '');
+  const open = fs.openSync, read = fs.readSync;
+  let status = -1, observed = '';
+  t.mock.method(process, 'kill', () => { throw Object.assign(new Error('denied'), { code: 'EPERM' }); });
+  t.mock.method(fs, 'openSync', ((path: string, ...args: any[]) => {
+    const fd = (open as any)(path, ...args);
+    if (path === '/proc/' + process.pid + '/status') status = fd;
+    return fd;
+  }) as typeof fs.openSync);
+  t.mock.method(fs, 'readSync', ((fd: number, data: Buffer, ...args: any[]) => {
+    const n = (read as any)(fd, data, ...args);
+    if (fd === status) observed = data.toString('utf8', 0, n);
+    return n;
+  }) as typeof fs.readSync);
+  syncBuiltinESMExports();
+  assert.equal(diagnoseClaude().unknownInspections, 1);
+  assert.ok(observed.length <= 4096 && observed.includes('\nUid:\t' + process.getuid!() + '\t'));
+});
+
+test('macOS process owner probe reads only numeric IDs for denied fixture PIDs', { skip: actualPlatform !== 'darwin' }, async t => {
+  const f = fixture(t);
+  const child = childProcess.spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'] });
+  t.after(() => { child.stdin.end(); });
+  await once(child, 'spawn');
+  const pids = [process.pid, child.pid!];
+  for (const pid of pids) f.record(f.directory(), pid, '');
+  const spawn = childProcess.spawnSync, kill = process.kill;
+  let observed: number[][] = [];
+  t.mock.method(process, 'kill', ((pid: number, signal: number) => {
+    if (pids.includes(pid) && signal === 0) throw Object.assign(new Error('fixture'), { code: 'EPERM' });
+    return kill(pid, signal);
+  }) as typeof process.kill);
+  t.mock.method(childProcess, 'spawnSync', ((file: string, args: string[], options: any) => {
+    const result = (spawn as any)(file, args, options);
+    if (file === '/bin/ps' && result.status === 0)
+      observed = result.stdout.trim().split('\n').map((row: string) => row.trim().split(/\s+/).map(Number));
+    return result;
+  }) as any);
+  syncBuiltinESMExports();
+  assert.equal(diagnoseClaude().unknownInspections, 2);
+  const uid = process.getuid!();
+  assert.deepEqual(observed.sort(), pids.map(pid => [pid, uid, uid, uid]).sort());
+});
+
 test('profile-only discovery, doctor, sender and dry-run share original registry without inbox effects', { skip: process.platform === 'win32' }, async t => {
   const f = fixture(t), socket = await inbox(t, f.root);
   f.record(f.directory('z'), process.pid, socket.path, 'profile-only');

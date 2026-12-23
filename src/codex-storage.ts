@@ -40,9 +40,9 @@ function metadata(s: BigIntStats): string {
 }
 // Never follow a config symlink or open a special file; a racing FIFO cannot
 // block this read. Missing parents that are not directories are unclassifiable.
-function bytes(path: string, layer: Layer): Buffer | undefined {
+function bytes(path: string, layer: Layer, missing = absent): Buffer | undefined {
   let before;
-  try { before = lstatSync(path, { bigint: true }); } catch (e) { if (absent(e)) return; throw new Invalid(layer); }
+  try { before = lstatSync(path, { bigint: true }); } catch (e) { if (missing(e)) return; throw new Invalid(layer); }
   let fd: number | undefined;
   try {
     if (!before.isFile() || before.size > BigInt(LIMIT)) throw new Error();
@@ -57,6 +57,25 @@ function bytes(path: string, layer: Layer): Buffer | undefined {
     return out.subarray(0, length);
   } catch { throw new Invalid(layer); } finally { if (fd !== undefined) closeSync(fd); }
 }
+function parseStorageConfig(data: Buffer, layer: Layer) {
+  let value;
+  try { value = parse(new TextDecoder('utf-8', { fatal: true }).decode(data)); } catch { throw new Invalid(layer); }
+  if (Object.hasOwn(value, 'sqlite_home')) throw new Invalid(layer, true);
+  return value;
+}
+
+// A saved-session list checks only the home layout. It neither follows a
+// configured database path nor requires a qualified native writer or login.
+export function listingStorageError(home: string): string | undefined {
+  try {
+    const data = bytes(join(home, 'config.toml'), 'home',
+      error => absent(error) || (error as NodeJS.ErrnoException).code === 'ENOTDIR');
+    if (data) parseStorageConfig(data, 'home');
+  } catch (error) {
+    return error instanceof Invalid && error.configured ? 'unsupported_codex_sqlite_home' : 'codex_config_unreadable';
+  }
+}
+
 // Both 0.160.1 and 0.162.1 (also 0.165.0) require forced values, before AND
 // after CopyAppValue. Do not import the older Python wake-version policy.
 export function managedStoragePreferences(): { forced: boolean; value: unknown }[] {
@@ -107,9 +126,7 @@ export function classifyCodexStorage(options: StorageOptions): StorageCheck {
     let customMarkers = false, nonFileAuthStore = false, configServer = false;
     const config = (data: Buffer, layer: Layer) => {
       total += data.length; if (total > 8 * LIMIT) throw new Invalid(layer);
-      let value;
-      try { value = parse(new TextDecoder('utf-8', { fatal: true }).decode(data)); } catch { throw new Invalid(layer); }
-      if (Object.hasOwn(value, 'sqlite_home')) throw new Invalid(layer, true);
+      const value = parseStorageConfig(data, layer);
       customMarkers ||= Object.hasOwn(value, 'project_root_markers');
       // Native auth storage is a root selector. This deliberately conservative
       // superset also refuses selectors in inactive/nested tables; it does not
