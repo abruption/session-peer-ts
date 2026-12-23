@@ -114,6 +114,48 @@ test('combined/filter/all listing never connects to a reachable inbox or mutates
   } finally { await new Promise<void>(ok => server.close(() => ok())); }
 });
 
+test('large Codex histories retain rows, global ordering and partial home diagnostics', async t => {
+  const f = fixture(t);
+  // Above the argument-spread limit observed on Node 22/24. The exact threshold varies by engine.
+  const count = 150_000;
+  const db = new DatabaseSync(join(f.database(f.home, 0), 'state_5.sqlite'));
+  try {
+    // Exercise both aggregation steps without passing a huge JSON response through a child pipe.
+    db.exec(`WITH RECURSIVE history(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM history WHERE n < ${count})
+      INSERT INTO threads SELECT 'row-' || n, 'fixture', NULL, 2 * n, 0, 'unused' FROM history`);
+  } finally { db.close(); }
+  const other = f.database(join(f.root, 'other'), count + 1);
+  const missing = join(f.root, 'missing');
+  process.env.SESSION_PEER_CODEX_HOMES = JSON.stringify([other, missing]);
+  const registry = join(f.root, '.claude', 'sessions');
+  mkdirSync(registry, { recursive: true });
+  writeFileSync(join(registry, '1.json'), JSON.stringify({ pid: 1 }));
+
+  const result = await listing(undefined, undefined, true);
+  assert.equal(result.ok, false);
+  assert.equal(result.error, 'Discovery failed for: codex');
+  assert.equal('codexHome' in result, false);
+  assert.equal(result.discovery.claude!.status, 'ok');
+  assert.equal(result.discovery.codex!.status, 'error');
+  assert.match(String(result.discovery.codex!.error), /incomplete/);
+  const homes = result.discovery.codex!.homes as Record<string, unknown>[];
+  assert.ok(Array.isArray(homes), 'per-home diagnostics must survive a large history');
+  assert.deepEqual(homes.map(h => [h.codexHome, h.status, h.sessionCount, h.code]), [
+    [f.home, 'ok', count + 1, undefined], [other, 'ok', 1, undefined],
+    [missing, 'error', undefined, 'state_db_missing'],
+  ]);
+  const rows = result.sessions;
+  assert.equal(rows.length, count + 3);
+  assert.equal(rows[0]!.agent, 'claude');
+  assert.equal(rows[1]!.id, 'row-' + count);
+  assert.equal(rows[count / 2]!.id, 'row-' + (count / 2 + 1));
+  assert.equal(rows[count / 2 + 1]!.codexHome, other);
+  assert.equal(rows[count / 2 + 2]!.id, 'row-' + (count / 2));
+  assert.equal(rows.at(-2)!.id, 'row-1');
+  assert.equal(rows.at(-1)!.id, id);
+  assert.equal(rows.at(-1)!.codexHome, f.home);
+});
+
 test('bounded sources retain duplicate UUIDs, merge aliases, and sort globally across homes', t => {
   const f = fixture(t); f.database(f.home, 2);
   const env = f.database(join(f.root, 'environment'), 4);

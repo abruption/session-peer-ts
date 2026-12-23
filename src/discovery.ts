@@ -524,7 +524,7 @@ export async function codex(path: string | undefined, all: boolean): Promise<Lis
       try { rows = await readCodex(item.codexHome, item.stateDb, all); }
       catch (error) { code = ['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '') ? 'permission_denied' : 'state_db_read_failed'; }
     }
-    sessions.push(...rows);
+    for (const row of rows) sessions.push(row);
     diagnostics.push({ ...item, ...(code ? { status: 'error', code, error: code } :
       absent ? { status: 'absent', code: 'state_db_absent' } : { status: 'ok', sessionCount: rows.length }) });
   }
@@ -543,7 +543,7 @@ export async function listing(agent: 'claude' | 'codex' | undefined, home: strin
   for (const name of agent ? [agent] : ['claude', 'codex']) {
     try {
       const found = name === 'claude' ? claude(all) as Listing : await codex(home, all);
-      result.sessions.push(...found.sessions);
+      for (const row of found.sessions) result.sessions.push(row);
       Object.assign(result.discovery, found.discovery);
       if (found.codexHome !== undefined) result.codexHome = found.codexHome;
     } catch (error) {
