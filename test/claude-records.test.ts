@@ -193,6 +193,10 @@ test('growth after EOF is rejected by the final descriptor size check and closes
 
 test('parse and read failures skip metadata and close each descriptor', t => {
   const f = fixture(t); fs.writeFileSync(f.file('1.json'), '{invalid'); f.regular('2.json', { pid: 2 }); f.regular('3.json', { pid: 3 });
+  // Keep the file-descriptor assertion independent of the host's actual PID 3 owner.
+  const kill = process.kill;
+  t.mock.method(process, 'kill', ((pid: number, signal?: number | NodeJS.Signals) =>
+    pid === 3 && signal === 0 ? true : kill(pid, signal)) as typeof process.kill);
   const open = fs.openSync, read = fs.readSync, close = fs.closeSync;
   let failFd = -1;
   const opened: number[] = [], closed: number[] = [];
