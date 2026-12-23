@@ -2,6 +2,8 @@
 // Windows Claude metadata uses native process inspection.
 import { closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readlinkSync, readSync, readdirSync, realpathSync, statSync, type Stats } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { parseProcStatusUid } from './linux-proc.js';
 import { MACOS_ACL_LIMITS, inspectMacosAcls } from './macos-acl.js';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -75,7 +77,7 @@ function boundedEntries(path: string, limit: number): { entries: string[]; limit
 // are not persisted. Read at most 1 MiB + one
 // overflow byte; stable descriptor/path checks are observational, not an atomic
 // filesystem snapshot or a deadline for blocking filesystem I/O.
-function claudeRecord(file: string, requirePrivate = false): { value: unknown; identity: string } | undefined {
+function claudeRecord(file: string, requirePrivate = false): { value: unknown; identity: string; uid: number } | undefined {
   const before = lstatSync(file);
   if (!before.isFile() || before.size > CLAUDE_RECORD_LIMIT || (requirePrivate && !privateNode(before))) return undefined;
   const flags = constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK | constants.O_NOFOLLOW);
@@ -95,7 +97,8 @@ function claudeRecord(file: string, requirePrivate = false): { value: unknown; i
     if (length > CLAUDE_RECORD_LIMIT || !current.isFile() ||
         (requirePrivate && (!privateNode(final) || !privateNode(current))) || recordIdentity(final) !== recordIdentity(opened) ||
         recordIdentity(current) !== recordIdentity(opened)) return undefined;
-    return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))), identity: recordIdentity(opened) };
+    return { value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length))),
+      identity: recordIdentity(opened), uid: opened.uid };
   } finally { closeSync(fd); }
 }
 function endpointIdentity(socket: string): string | null {
@@ -104,13 +107,63 @@ function endpointIdentity(socket: string): string | null {
   const alias = lstatSync(socket), canonical = realpathSync(socket), target = lstatSync(canonical);
   return target.isSocket() ? JSON.stringify([canonical, alias.dev, alias.ino, target.dev, target.ino]) : null;
 }
-function claudeLive(record: Row, matches: boolean, unknown?: () => void, absent?: () => void): boolean {
-  if (!matches) return false;
+// Signal 0 can be denied even for the same user. Only inspect the PIDs of
+// denied, caller-owned records. Missing or inconsistent evidence stays unknown.
+function foreignClaudePids(pids: Set<number>): Set<number> {
+  const foreign = new Set<number>(), own = process.getuid?.();
+  if (!pids.size || own === undefined || own !== process.geteuid?.()) return foreign;
+  const different = (uid: number) => Number.isSafeInteger(uid) && uid >= 0 && uid < 0xffffffff && uid !== own;
+  const cutoff = performance.now() + 1000;
+  if (process.platform === 'linux') {
+    const buffer = Buffer.alloc(4096);
+    for (const pid of pids) {
+      if (performance.now() >= cutoff) break;
+      try {
+        const fd = openSync('/proc/' + pid + '/status', constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        let owner: number;
+        try {
+          const text = buffer.toString('utf8', 0, readSync(fd, buffer, 0, buffer.length, null));
+          // Only parse complete lines. The four kernel UIDs must agree.
+          owner = parseProcStatusUid(text.slice(0, text.lastIndexOf('\n') + 1));
+        } finally { closeSync(fd); }
+        if (different(owner)) foreign.add(pid);
+      } catch { /* no affirmative ownership evidence */ }
+    }
+  } else if (process.platform === 'darwin') {
+    // At most CLAUDE_ENTRY_LIMIT numeric PIDs, one bounded system helper.
+    const ids = [...pids].join(',');
+    let result;
+    try {
+      result = spawnSync('/bin/ps', ['-p', ids, '-o', 'pid=', '-o', 'ruid=', '-o', 'uid=', '-o', 'svuid='],
+        { encoding: 'utf8', env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' }, timeout: 1000,
+          maxBuffer: 256 * 1024, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch { return foreign; }
+    if (result.error || result.status !== 0 || result.signal || result.stderr !== '' || typeof result.stdout !== 'string' ||
+        !result.stdout.endsWith('\n') || performance.now() >= cutoff) return foreign;
+    const seen = new Set<number>();
+    for (const line of result.stdout.trimEnd().split('\n')) {
+      const fields = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/.exec(line);
+      if (!fields) return new Set();
+      const pid = Number(fields[1]);
+      if (!pids.has(pid) || seen.has(pid)) return new Set();
+      seen.add(pid);
+      if (fields[2] === fields[3] && fields[2] === fields[4] && different(Number(fields[2]))) foreign.add(pid);
+    }
+  }
+  return foreign;
+}
+
+type ClaudeProcess = 'live' | 'stale' | 'absent' | 'denied' | 'unknown';
+function claudeProcess(record: Row, matches: boolean): ClaudeProcess {
+  if (!matches) return 'stale';
   const pid = Number(record.pid);
-  if (pid <= 1) return false; // Known-invalid PID is stale, not a failed native inspection.
+  if (pid <= 1) return 'stale'; // Known-invalid PID is not a failed native inspection.
   if (process.platform !== 'win32') {
-    try { process.kill(pid, 0); return true; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') unknown?.(); return false; }
+    try { process.kill(pid, 0); return 'live'; }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      return code === 'ESRCH' ? 'absent' : code === 'EPERM' ? 'denied' : 'unknown';
+    }
   }
   const started = typeof record.startedAt === 'number' && Number.isSafeInteger(record.startedAt) && record.startedAt > 0 ? record.startedAt : NaN;
   const ticks = windowsProcessStart(pid);
@@ -119,12 +172,12 @@ function claudeLive(record: Row, matches: boolean, unknown?: () => void, absent?
     // Signal 0 is absence-only evidence here; it never establishes a live
     // Windows incarnation or replaces the native creation-time check.
     try { process.kill(pid, 0); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') { absent?.(); return false; } }
-    unknown?.(); return false;
+    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return 'absent'; }
+    return 'unknown';
   }
   const actual = Number((ticks - 116444736000000000n) / 10000n);
-  if (!Number.isFinite(started) || !Number.isFinite(actual)) { unknown?.(); return false; }
-  return actual <= started + 2000;
+  if (!Number.isFinite(started) || !Number.isFinite(actual)) return 'unknown';
+  return actual <= started + 2000 ? 'live' : 'stale';
 }
 export type ClaudeInventory = { sessions: Row[]; errors: string[]; directories: string[]; records: number;
   invalidRecords: number; permissionFailures: number; unknownInspections: number;
@@ -134,6 +187,7 @@ export function claudeInventory(): ClaudeInventory {
   const inventory: ClaudeInventory = { sessions: [], errors: [], directories: [selected], records: 0,
     invalidRecords: 0, permissionFailures: 0, unknownInspections: 0, selectedStatus: 'missing' };
   const errors = inventory.errors;
+  const denied: Row[] = [];
   const directories: { directory: string; chain: DirectoryProof[]; automatic: boolean }[] = [];
   // Keep every observed source, numeric record and POSIX endpoint (including
   // absence) fenced until the WHOLE inventory is complete. Later reads can
@@ -232,8 +286,7 @@ export function claudeInventory(): ClaudeInventory {
         if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 1 || pid > 2147483647) { invalid(); continue; }
         inventory.records++;
         const matches = pid === Number(entry.slice(0, -5));
-        let processUnknown = false, processAbsent = false;
-        const live = claudeLive(record, matches, () => { processUnknown = true; inventory.unknownInspections++; failure('process_unverified'); }, () => { processAbsent = true; });
+        const state = claudeProcess(record, matches), live = state === 'live';
         const socket = typeof record.messagingSocketPath === 'string' ? record.messagingSocketPath : '';
         let endpoint: string | null = null;
         try {
@@ -251,8 +304,10 @@ export function claudeInventory(): ClaudeInventory {
         const row: Row = { agent: 'claude', pid, socket, alive: live, reachable: live && endpoint !== null };
         for (const key of ['name', 'status', 'cwd', 'kind', 'version', 'tmux']) row[key] = record[key] ?? null;
         if (!matches) row.staleReason = 'record_pid_mismatch';
-        else if (processUnknown) row.staleReason = 'process_unverified';
-        else if (!live && process.platform === 'win32') row.staleReason = processAbsent ? 'process_absent' : 'process_unverified';
+        else if (state === 'denied' && read!.uid === process.getuid?.()) denied.push(row);
+        else if (state === 'unknown' || state === 'denied') {
+          row.staleReason = 'process_unverified'; inventory.unknownInspections++; failure('process_unverified');
+        } else if (!live && process.platform === 'win32') row.staleReason = state === 'absent' ? 'process_absent' : 'process_unverified';
         claudeProofs.set(row, { directory, canonical, chain, record: path, recordIdentity: read!.identity, privateRecord,
           endpoint, startedAt: typeof record.startedAt === 'number' ? record.startedAt : null });
         inventory.sessions.push(row);
@@ -260,6 +315,18 @@ export function claudeInventory(): ClaudeInventory {
       if (!chain.every(directoryUnchanged) || realpathSync(directory) !== canonical ||
           recordIdentity(statSync(directory)) !== before) failure('sessions_directory_changed');
     } catch (error) { failure('sessions_directory_unavailable', error); }
+  }
+  // Resolve pending probes before the final filesystem fence. Never undo an
+  // earlier inventory error or promote a disappearing PID to a verified owner.
+  if (denied.length) {
+    const foreign = foreignClaudePids(new Set(denied.map(row => Number(row.pid))));
+    for (const row of denied) {
+      if (foreign.has(Number(row.pid)) && claudeProcess(row, true) === 'denied') {
+        row.staleReason = 'process_owner_mismatch';
+        continue;
+      }
+      row.staleReason = 'process_unverified'; inventory.unknownInspections++; failure('process_unverified');
+    }
   }
   const aclStatus = inspectMacosAcls([...aclPaths]);
   if (aclStatus !== 'clear') failure(aclStatus === 'acl' ? 'claude_extended_acl' : 'claude_acl_unavailable');
@@ -277,17 +344,19 @@ export function claudeInventory(): ClaudeInventory {
   for (const row of inventory.sessions) {
     claudeInventories.set(row, frozenEvidence); claudeAclPaths.set(row, frozenAclPaths);
   }
-  // Exact registry aliases are scanned once. Divergent live PID, inbox-string or
-  // underlying socket claims are conflicts, independent of directory order.
+  // A denied record cannot become selectable. A shared PID or endpoint with
+  // a live claim still requires refusal, independent of directory order.
   const byPid = new Map<number, Row[]>(), bySocket = new Map<string, Row[]>(), byEndpoint = new Map<string, Row[]>();
   const conflicts = new Set<Row>();
   for (const row of inventory.sessions) {
-    if (!row.alive) continue;
+    if (!row.alive && row.staleReason !== 'process_owner_mismatch') continue;
     const proof = claudeProofs.get(row)!, endpoint = proof.endpoint;
     const underlying = endpoint && process.platform !== 'win32' ? JSON.stringify(JSON.parse(endpoint).slice(-2)) : endpoint;
     const peers = new Set([...(byPid.get(Number(row.pid)) ?? []), ...(row.socket ? bySocket.get(String(row.socket)) ?? [] : []),
       ...(underlying ? byEndpoint.get(underlying) ?? [] : [])]);
-    for (const other of peers) { conflicts.add(other); conflicts.add(row); }
+    for (const other of peers) {
+      if (row.alive || other.alive) { conflicts.add(other); conflicts.add(row); }
+    }
     byPid.set(Number(row.pid), [...(byPid.get(Number(row.pid)) ?? []), row]);
     if (row.socket) bySocket.set(String(row.socket), [...(bySocket.get(String(row.socket)) ?? []), row]);
     if (underlying) byEndpoint.set(underlying, [...(byEndpoint.get(underlying) ?? []), row]);
@@ -337,7 +406,7 @@ export function claudeSelectionIdentity(row: Row): string {
     if (!read || !value || read.identity !== proof.recordIdentity || value.pid !== row.pid ||
         (value.messagingSocketPath ?? '') !== row.socket ||
         (typeof value.startedAt === 'number' ? value.startedAt : null) !== proof.startedAt ||
-        !claudeLive(value, true) || endpointIdentity(String(row.socket)) !== proof.endpoint) throw new Error();
+        claudeProcess(value, true) !== 'live' || endpointIdentity(String(row.socket)) !== proof.endpoint) throw new Error();
     return createHash('sha256').update(JSON.stringify(proof)).digest('hex');
   } catch { throw new Refusal('target_changed', 1); }
 }

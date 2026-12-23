@@ -34,6 +34,18 @@ not package subpath exports. Use the [CLI guide](guide.md#use) for sending and
 
 The ordinary SSH response correction is documented separately as the [0.3.3 ordinary SSH response correction](design/ordinary-ssh-responses.md); its internal parser is not a package-root export.
 
+## Claude process ownership in discovery
+
+On Linux and macOS, a permission denial from signal zero alone leaves the
+process unverified. For a caller-owned registration, discovery can mark a
+denied PID stale when its OS user IDs consistently identify another user and
+a second probe is still denied. Linux reads the UID line in the PID's procfs
+status. macOS queries numeric IDs with a bounded `/bin/ps` call.
+`list --all` reports `process_owner_mismatch` without exposing user IDs.
+The record is never selectable. Missing or conflicting evidence still blocks
+sends, as does a conflicting claim on a live PID or inbox. Windows keeps its
+existing process creation-time checks.
+
 <a id="codex-storage-configuration"></a>
 
 ## Codex storage configuration guards
