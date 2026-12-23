@@ -9,6 +9,13 @@ the historical 0.3.2 settings-read exception is recorded below. The workflow
 uses OIDC and no npm token. The protected GitHub environment requires a reviewer
 and permits deployments from `main` only.
 
+For current releases, the publication preflight still requires a successful
+latest GitHub Actions `cli` push run for the exact approved `main` SHA.
+Review passing [local macOS ARM results](CONTRIBUTING.md#local-macos-arm-validation)
+for that same SHA on Node 22 and 24 before approving publication. Record the
+local evidence with the release review. Hosted CI success covers the automated
+workflow and does not establish that the Mac mini checks ran.
+
 ## 0.7.0 release preparation
 
 The 0.7.0 changes cover the execution layer, the aligned README and guide entry
