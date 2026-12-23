@@ -38,6 +38,18 @@ The ordinary SSH response correction is documented separately as the [0.3.3 ordi
 
 ## Codex storage configuration guards
 
+For saved-session listings, each home is checked independently. A top-level
+`sqlite_home` in the home's `config.toml` produces `unsupported_codex_sqlite_home`.
+An unreadable, malformed, symlinked or oversized (over 1 MiB) config produces
+`codex_config_unreadable`. Either error excludes that home's sessions and
+returns exit 1 while retaining healthy homes. The diagnostic `stateDb` names
+the default candidate only. Listing never opens the configured alternative.
+The config check takes precedence even if an optional home has no default
+database. If the home cannot be accessed, the config cannot be verified.
+Check permissions and TOML syntax or rerun the listing after a concurrent
+config update finishes. This home-only snapshot does not establish a running
+writer's storage, agent readiness or permission to send.
+
 The source implementation added after baseline `90481b1` extends its
 selected-home check with bounded local loader-layer classification. The published
 0.5.1 comparison in PARITY is retained as dated evidence. Availability is determined
