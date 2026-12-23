@@ -18,7 +18,7 @@ const local = { transport: 'local', id: 'local' };
 const sendFrame = (id, message, target = 'claude:1') => JSON.stringify({
   jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'send_message', arguments: { target, message } },
 }) + '\n';
-const listFrame = id => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} }) + '\n';
+const listFrame = (id, ending = '\n') => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list', params: {} }) + ending;
 
 async function channel(t, run) {
   const stdin = new PassThrough(), stdout = new PassThrough(), replies = new Map();
@@ -55,7 +55,7 @@ test('oversized tool text cannot cancel a concurrent send or swallow the next re
   stdin.write(korean.subarray(8192));
   // Two legal-size JSON lines in a single input chunk exceed 1 MiB together.
   const escaped = id => sendFrame(id, 'placeholder').replace('placeholder', '\\ud83d\\ude00'.repeat(65536));
-  stdin.write(escaped(3) + escaped(4) + '{bad json}\n{}\n' + listFrame(5).replace('\n', '\r\n'));
+  stdin.write(escaped(3) + escaped(4) + '{bad json}\n{}\n' + listFrame(5, '\r\n'));
   stdin.write(sendFrame(6, 'x'.repeat(32769), 'codex:01900000-0000-7000-8000-000000000001'));
   await setImmediate();
   assert.equal(signal.aborted, false);
@@ -143,7 +143,7 @@ test('a duplicate ID or cancellation cannot clear evidence of an unanswered send
       jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 },
     }) + '\n');
     await setImmediate();
-    stdin.end(listFrame(2).trimEnd());
+    stdin.end(listFrame(2, ''));
     assert.deepEqual(await server.closed, { unexpected: false, pendingSend: true });
     assert.equal(replies.size, 0);
   }
