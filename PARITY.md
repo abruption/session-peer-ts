@@ -1,5 +1,16 @@
 # Python compatibility and npm migration
 
+## MCP input handling in source
+
+For [#206](https://github.com/abruption/session-peer-ts/issues/206), the optional
+stdio companion limits each encoded line to 1 MiB. An oversized message within
+that bound returns a refusal without cancelling other calls. The message limits
+remain 65,536 UTF-8 bytes for Claude and 32,768 for Codex. On terminal stream
+loss, unanswered sends remain uncertain. See the
+[companion guide](https://github.com/abruption/session-peer-ts/blob/main/packages/session-peer-mcp/README.md)
+for shutdown behavior. This is a source change with synthetic transport and
+packaged fixture tests. It does not establish companion publication.
+
 <a id="mcp-in-070"></a>
 ## Optional MCP in TypeScript 0.7.0
 
