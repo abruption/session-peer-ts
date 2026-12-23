@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit --strict --module NodeNext --target ES2022 --allowImportingTsExtensions --skipLibCheck steer.ts test_steer.ts"
   },
   "dependencies": {
-    "ws": "8.22.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@types/node": "22.13.10",
