@@ -34,9 +34,23 @@ including dry-runs, need `send` permission. Listings select permitted agents
 only. No supplied message or URI changes the policy or creates an outgoing
 return route.
 
-The server runs at most two concurrent operations, limits stdin frames to
-128 KiB, limits each worker result to 512 KiB and uses a 110-second operation
-deadline. The caller receives structured JSON and its text equivalent.
+The server runs at most two concurrent operations, limits each worker result
+to 512 KiB and uses a 110-second operation deadline. Each JSON line on stdin
+can occupy up to 1 MiB including its newline, escaping and metadata.
+Message text has a separate UTF-8 limit of 65,536 bytes for Claude and
+32,768 bytes for Codex. A message over 65,536 bytes within the frame limit
+returns `invalid_tool_arguments`. With capacity available, a permitted Codex
+send above 32,768 bytes and within 65,536 bytes returns `invalid_message`.
+Neither starts a worker or interrupts other calls.
+
+A line that exceeds the transport limit or a broken pipe closes the server
+with a nonzero exit. A local write cannot prove that a client read a response.
+Treat any unanswered send as uncertain and check its outcome before taking
+further action. Never resend automatically. The server ignores a repeated
+request ID while the original response is outstanding. Cancelling an active
+send does not undo it. If a send is still unanswered or was cancelled after
+dispatch, the CLI warns on stderr and exits nonzero during shutdown.
+The caller receives structured JSON and its text equivalent for completed calls.
 A partial list preserves healthy rows within the result limit. On interruption after a possible
 send, reconcile the unknown outcome without automatically resending.
 Message text travels through the private worker stdin pipe. The core's

@@ -3,6 +3,8 @@ import { spawn } from 'node:child_process';
 export const WORKER_LIMIT = 512 * 1024;
 export const DEFAULT_TIMEOUT_MS = 110_000;
 const cancelGraceMs = 750;
+const completionGraceMs = 100;
+export const SHUTDOWN_TIMEOUT_MS = cancelGraceMs + completionGraceMs + 1000;
 
 function workerEnvironment(message) {
   const env = { ...process.env };
@@ -76,7 +78,7 @@ export async function runWorker({ cli, operation, signal, timeoutMs = DEFAULT_TI
       forceTimer = setTimeout(() => {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
         child.stdin.destroy(); child.stdout.destroy(); child.stderr.destroy();
-        completionTimer = setTimeout(() => finish(null), 100);
+        completionTimer = setTimeout(() => finish(null), completionGraceMs);
       }, cancelGraceMs);
     };
     const abort = () => stop('cancelled');
