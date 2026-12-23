@@ -56,6 +56,33 @@ that invokes actual PowerShell; no live sessions or network destinations.
 Keep `package-lock.json` tracked. Do not commit dist, node_modules, local
 worktrees, credentials, agent state, transcripts or real test evidence.
 
+### Local macOS ARM validation
+
+GitHub Actions runs the Ubuntu and Windows Node 22/24 matrix. Run the native
+macOS checks on the Mac mini using a clean checkout of the exact candidate commit,
+Python 3.13, and the pinned Python reference above. Keep the reference checkout
+at that revision and set `SESSION_PEER_PYTHON_ROOT` to its absolute path.
+Run the following under both Node 22 and 24. Use a fresh worktree for each
+version so the release packaging check starts without a `release-dist` directory:
+
+```sh
+npm ci --ignore-scripts
+npm test
+npm run test:package
+npm ci --prefix packages/session-peer-mcp --ignore-scripts --legacy-peer-deps
+npm run test:mcp
+node scripts/release.mjs pack
+node scripts/release.mjs artifact
+npm audit --prefix packages/session-peer-mcp --omit=dev --legacy-peer-deps
+npm audit
+```
+
+With Node 24, also run `node scripts/check-repository.mjs`. Use isolated
+fixtures and record the candidate SHA, macOS version and architecture,
+Node/npm and Python versions, and pass, fail and skip counts. Review any
+unexpected skip of a macOS-specific test. Keep the results separate from
+GitHub Actions status and rerun the relevant checks if the candidate changes.
+
 ## Current version maintenance
 
 For a source checkout, package.json is the current-version source. Update package

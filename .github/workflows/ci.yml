@@ -21,13 +21,13 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
   contract:
+    name: contract (ubuntu-latest, ${{ matrix.node }})
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
         node: ['22', '24']
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
