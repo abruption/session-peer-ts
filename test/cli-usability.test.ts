@@ -19,8 +19,19 @@ function fixture(t: import('node:test').TestContext) {
 test('help, format compatibility, input conflicts, wire JSON and partial text diagnostics', t => {
   const {home,env}=fixture(t);
   const call=(args:string[], input='') => spawnSync(process.execPath,[cli,...args],{env,input,encoding:'utf8',timeout:15000});
-  for(const args of [['--help'],['list','--help'],['send','-h'],['doctor','--help']]) {
+  for(const args of [['--help'],['-h'],['list','--help'],['send','-h'],['doctor','--help']]) {
     const r=call(args); assert.equal(r.status,0,r.stderr); assert.match(r.stdout,/Usage:/); assert.doesNotMatch(r.stdout,/preview/i);
+    if (args.length === 1) {
+      assert.match(r.stdout, /No Relay server or wake support\./);
+      assert.match(r.stdout, /The core CLI does not bundle or start an MCP server\./);
+      assert.match(r.stdout, /Where available, session-peer-mcp is a separate, optional stdio MCP server\./);
+      assert.match(r.stdout, /By default it only lists local Claude sessions\./);
+      assert.match(r.stdout, /Sending \(including dry runs\)\s+requires explicit policy permission for the destination and agent\./);
+      assert.match(r.stdout, /Receipts never imply automatic model ACK or permission to act\./);
+      assert.doesNotMatch(r.stdout, /No Relay server, MCP or wake support/);
+      const mcp = r.stdout.split('\n').filter(line => /\bMCP\b/i.test(line)).join('\n');
+      assert.doesNotMatch(mcp, /npm (?:i|install|add) |npx |now available|published|auto(?:matically|[ -])(?: )?(?:start|configur|enabl)/i);
+    }
   }
   assert.equal(JSON.parse(call(['list']).stdout).error,'json_output_required');
   for(const args of [['list','--json'],['list','--output-format','json'],['list','--json','--output-format=json']]) {

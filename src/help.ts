@@ -101,5 +101,9 @@ Usage: session-peer <command> [options]
   --version                          Print exact runtime version
   --help, -h                         Show help; <command> --help for details
 ${common}
-No Relay server, MCP or wake support. Receipts never imply automatic model ACK or permission to act.`;
+No Relay server or wake support. Receipts never imply automatic model ACK or permission to act.
+The core CLI does not bundle or start an MCP server.
+Where available, session-peer-mcp is a separate, optional stdio MCP server.
+By default it only lists local Claude sessions. Sending (including dry runs)
+requires explicit policy permission for the destination and agent.`;
 }
