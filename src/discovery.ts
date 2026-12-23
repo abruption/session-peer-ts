@@ -6,6 +6,7 @@ import { MACOS_ACL_LIMITS, inspectMacosAcls } from './macos-acl.js';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { windowsProcessStart } from './windows.js';
+import { listingStorageError } from './codex-storage.js';
 
 type Row = Record<string, unknown>;
 export class Refusal extends Error {
@@ -442,18 +443,22 @@ export async function codex(path: string | undefined, all: boolean): Promise<Lis
   const { homes, errors } = listingCandidates(path);
   const sessions: Row[] = [], diagnostics: Row[] = [];
   for (const { required, ...item } of homes) {
-    let code: string | undefined;
+    let code = listingStorageError(item.codexHome);
     let absent = false;
     try {
-      if (!statSync(item.stateDb).isFile()) code = 'state_db_not_regular';
+      if (!code && !statSync(item.stateDb).isFile()) code = 'state_db_not_regular';
     } catch (error) {
       if (missing(error)) { if (required) code = 'state_db_missing'; else absent = true; }
       else code = ['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '') ? 'permission_denied' : 'state_db_read_failed';
     }
     let rows: Row[] = [];
     if (!code && !absent) {
-      try { rows = await readCodex(item.codexHome, item.stateDb, all); }
-      catch (error) { code = ['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '') ? 'permission_denied' : 'state_db_read_failed'; }
+      try {
+        const found = await readCodex(item.codexHome, item.stateDb, all);
+        // Discard rows if a redirect appeared during the read.
+        code = listingStorageError(item.codexHome);
+        if (!code) rows = found;
+      } catch (error) { code = ['EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '') ? 'permission_denied' : 'state_db_read_failed'; }
     }
     for (const row of rows) sessions.push(row);
     diagnostics.push({ ...item, ...(code ? { status: 'error', code, error: code } :
