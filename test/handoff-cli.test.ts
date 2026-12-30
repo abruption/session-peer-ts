@@ -158,7 +158,17 @@ test('prepared inactive Codex binding retains lock and saved-home evidence witho
   const target=['--to','codex:'+id,'--codex-home',home,'--codex-bin',binary,'--allow-inactive-codex-home','--message-file',f.file];
   const before=await inspectWriter(home,id);assert.equal(before.activity,'inactive');assert.equal(before.writerLock,'absent');
   assert.equal((await f.invoke(['handoff','init'])).code,0);
-  const prepared=await f.invoke(['handoff','prepare',...target]);assert.equal(prepared.code,0);assert.equal((await resolveWriter(home,id,true)).resolution.candidates.find(c=>c.codexHome===home)?.savedThread,true);
+  const prepared=await f.invoke(['handoff','prepare',...target]);assert.equal(prepared.code,0);
+  // The direct resolver inventories competing homes just like the fixture CLI.
+  // Keep it in the same synthetic inventory rather than inheriting the runner's homes.
+  const inventoryKeys=['HOME','USERPROFILE','CODEX_HOME','SESSION_PEER_CODEX_HOMES'] as const;
+  const savedInventory=inventoryKeys.map(key=>[key,process.env[key]] as const);
+  try{
+   for(const key of inventoryKeys){const value=f.env[key];if(value===undefined)delete process.env[key];else process.env[key]=value;}
+   assert.equal((await resolveWriter(home,id,true)).resolution.candidates.find(c=>c.codexHome===home)?.savedThread,true);
+  }finally{
+   for(const [key,value]of savedInventory){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+  }
   const correlation=prepared.value.handoff.correlationId;assert.equal(prepared.value.handoff.targetGeneration,null);assert.equal(readFileSync(log,'utf8'),'');
   if(change==='lock')writeFileSync(join(locks,id+'.lock'),'');
   if(change==='database'){renameSync(dbPath,dbPath+'.previous');database();}

@@ -4,7 +4,7 @@ import { listing, Refusal } from './discovery.js';
 import { HandoffBudget, parseWaitTimeout, type Handoff } from './handoff.js';
 import { executable, run, UnknownOutcome, type Done } from './process.js';
 import { host, VERSION_LINE } from './protocol.js';
-import { route, type Tailnet } from './replies.js';
+import { hasTailnetCandidate, route, sameSshHost, type Tailnet } from './replies.js';
 import { send, CodexUnknownOutcome, type SendOptions } from './send.js';
 import { responseOutcome } from './ssh-response.js';
 import { jumpOptions, sshConfig, type SshJump, type SshOptions, type sshUser } from './ssh.js';
@@ -88,7 +88,7 @@ async function remote(options: ParsedOptions, ssh: string, target: string, resol
   // precede the allowlisted user options and cannot be overridden by them.
   const base = ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=10',
     ...(options.jump ? jumpOptions(ssh, options.jump) : []),
-    ...(values.has('--ssh-control-path') ? ['-S', values.get('--ssh-control-path')!] : []), ...resolved.options, ...options.ssh.args, '--', target];
+    ...(values.has('--ssh-control-path') ? ['-S', values.get('--ssh-control-path')!] : []), ...options.ssh.args, ...resolved.options, '--', target];
   budget?.beforeEffect();
   const preflight = await run(ssh, [...base, invoke('--version')], { timeout: budget ? Math.max(1, Math.min(15000, budget.observationRemainingMs())) : 15000 });
   const preflightError = sshPreflightFailure(preflight, VERSION_LINE);
@@ -162,6 +162,24 @@ export function failure(error: unknown, command: string, where: string): { value
     ...(homeResolution === undefined ? {} : { codexHomeResolution: homeResolution }),
     ...(error instanceof UpdateRefusal ? error.guidance : {}) } };
 }
+async function sshDestination(ssh: string, target: string, options: SshOptions, status: Tailnet | undefined,
+    config: Awaited<ReturnType<typeof sshConfig>> | undefined, cutoff: number) {
+  const plain = { canonical: target, options: [] as string[] };
+  if (!status || !config || !sameSshHost(target, config.hostName) || config.indirect) return plain;
+  // Only an unmapped destination can be refused as offline or ambiguous.
+  const hint = route(target, status);
+  if (!hint.hostName) return plain;
+  const args = ['-o', `HostName=${hint.hostName}`];
+  // A Match host block may change the user or key alias after substitution.
+  // Share the original configuration lookup budget across both inspections.
+  const effective = await sshConfig(ssh, target, { ...options, args: [...options.args, ...args] },
+    true, Math.floor(cutoff - performance.now())).catch(() => undefined);
+  if (!effective || !sameSshHost(hint.hostName, effective.hostName) || effective.user.sshUser !== config.user.sshUser || effective.port !== config.port || effective.indirect ||
+      (config.hostKeyAlias && config.hostKeyAlias !== effective.hostKeyAlias)) return plain;
+  if (hint.hostKeyAlias && !effective.hostKeyAlias) args.push('-o', `HostKeyAlias=${hint.hostKeyAlias}`);
+  return { canonical: hint.canonical, options: args };
+}
+
 // Destinations run in order, one attempt each. A failure or unknown outcome is
 // reported for that destination only; it is never retried or failed over.
 async function remotes(options: ParsedOptions, status: Tailnet | undefined, message?: string, returnTo?: string, firstBudget?: HandoffBudget): Promise<{ value: Record<string, unknown>[]; exitCode: number }> {
@@ -173,20 +191,13 @@ async function remotes(options: ParsedOptions, status: Tailnet | undefined, mess
     try {
       const budget = firstBudget ? results.length === 0 ? firstBudget : new HandoffBudget(parseWaitTimeout(options.values.get('--wait-timeout') ?? '30')) : undefined;
       budget?.beforeEffect();
-      // A known offline or ambiguous tailnet peer is refused before any SSH process.
-      const resolved = route(target, status); canonical = resolved.canonical;
-      const hostName = resolved.hostName ? ['-o', `HostName=${resolved.hostName}`] : [];
-      // One `ssh -G` serves the user metadata and, for a resolved peer, shows
-      // whether ssh_config already pins a HostKeyAlias. Ours is added only when
-      // the configuration was read and has none; an unread one is never overridden.
-      let alias: string[] = [];
-      try {
-        const config = await sshConfig(ssh, target, { ...options.ssh, args: [...hostName, ...options.ssh.args] }, !!resolved.hostName);
-        user = config.user;
-        if (resolved.hostKeyAlias && config.read && !config.hostKeyAlias) alias = ['-o', `HostKeyAlias=${resolved.hostKeyAlias}`];
-      } catch { user = { sshUser: null, sshUserSource: 'unknown' }; }
-      // Metadata never blocks or aborts a destination; earlier results are kept.
-      outcome = await remote(options, ssh, target, { canonical, options: [...hostName, ...alias] }, message, returnTo, budget);
+      const cutoff = performance.now() + 5000;
+      const candidate = !options.jump && !options.values.has('--ssh-control-path') && hasTailnetCandidate(target, status);
+      const config = await sshConfig(ssh, target, options.ssh, candidate).catch(() => undefined);
+      user = config?.user ?? { sshUser: null, sshUserSource: 'unknown' };
+      const resolved = await sshDestination(ssh, target, options.ssh, candidate ? status : undefined, config, cutoff);
+      canonical = resolved.canonical;
+      outcome = await remote(options, ssh, target, resolved, message, returnTo, budget);
     }
     // One destination keeps the existing flat local-host failure shape.
     catch (error) { outcome = failure(error, options.command, options.hosts.length === 1 ? hostname() : canonical !== target ? canonical : requestedHost); }

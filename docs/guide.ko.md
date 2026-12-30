@@ -6,7 +6,7 @@
 
 이 가이드에서는 CLI 설치와 사용 방법을 설명합니다.
 
-**문서와 소스의 기준은 0.7.0 버전입니다.** SSH 양쪽에서 같은 TypeScript 버전을 사용해야 합니다.
+**문서와 소스의 기준은 0.7.1 버전입니다.** SSH 양쪽에서 같은 TypeScript 버전을 사용해야 합니다.
 
 일반 Codex 전송에는 [저장소 검사 규칙](api.md#codex-storage-configuration)이 적용됩니다. Windows에서 Codex 전송과 dry-run은 큐에 넣기 전에 중단됩니다.
 
@@ -83,7 +83,7 @@ JSON에는 정제된 `codexHomeResolution`이 포함되며, 네이티브 응답�
 `queueId`도 포함됩니다. 둘 다 메시지를 읽거나 처리했음을 확인하지 않습니다.
 [홈 선택 계약](../PARITY.md#source-codex-home-selection--17--020)을 참고하세요.
 공개 **0.1.0**은 여전히 실행 중인 홈을 명시해야 하며 비활성 세션 허용 옵션이 없습니다.
-SSH를 사용할 때는 발신·수신 양쪽에 같은 TypeScript 클라이언트 버전(0.7.0)을 설치해야
+SSH를 사용할 때는 발신·수신 양쪽에 같은 TypeScript 클라이언트 버전(0.7.1)을 설치해야
 합니다.
 
 <a id="020-cli-사용성"></a>
@@ -149,20 +149,20 @@ Claude Code에는 받은 메시지함에 접근할 수 있는 실행 중 TUI(터
 
 Node 22.x의 22.13 이상 또는 24.x를 사용하세요. Python CLI도 같은 `session-peer`
 명령 이름을 쓰므로, 설치 전에 PATH(명령 검색 경로)에서 어떤 실행 파일을 찾는지
-확인하세요. 아래 명령은 선택한 0.7.0 버전을 npm으로 설치하는 예입니다.
+확인하세요. 아래 명령은 선택한 0.7.1 버전을 npm으로 설치하는 예입니다.
 CLI 자체는 패키지를 설치하거나 업데이트하지 않습니다.
 
-**0.7.0 설치:** npm 설치·업데이트 예시를 실행하기 전에 레지스트리 제공 여부와 선택한 릴리스를 확인하세요. 해당 버전이 제공되지 않으면 [검토한 소스 빌드](#소스에서-빌드)를 사용하세요.
+**0.7.1 설치:** npm 설치·업데이트 예시를 실행하기 전에 레지스트리 제공 여부와 선택한 릴리스를 확인하세요. 해당 버전이 제공되지 않으면 [검토한 소스 빌드](#소스에서-빌드)를 사용하세요.
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
-npm install --global --ignore-scripts session-peer@0.7.0
-session-peer --version  # session-peer 0.7.0 (typescript)
+npm view session-peer@0.7.1 version dist.integrity
+npm install --global --ignore-scripts session-peer@0.7.1
+session-peer --version  # session-peer 0.7.1 (typescript)
 session-peer list --agent claude --json
 session-peer send --to CLAUDE_PID --message 'Please review the API contract.' --dry-run --json
 ```
 
-예상 결과는 `session-peer 0.7.0 (typescript)`입니다.
+예상 결과는 `session-peer 0.7.1 (typescript)`입니다.
 
 1. 세션을 조회하고 `CLAUDE_PID`를 대상으로 선택한 정확한 PID로 바꾸세요.
 2. `--dry-run`으로 검증합니다. 이 단계에서는 메시지를 제출하지 않습니다.
@@ -190,11 +190,11 @@ npm run build
 node dist/cli.js --version
 npm pack --ignore-scripts
 # Optional global install: first check which session-peer your PATH selects.
-npm install --global --ignore-scripts ./session-peer-0.7.0.tgz
+npm install --global --ignore-scripts ./session-peer-0.7.1.tgz
 session-peer --version
 ```
 
-0.7.0에서 예상되는 결과는 `session-peer 0.7.0 (typescript)`입니다. 로컬 빌드
+0.7.1에서 예상되는 결과는 `session-peer 0.7.1 (typescript)`입니다. 로컬 빌드
 산출물을 선택하려면 `./...tgz` 경로를 그대로 두세요. 이후 버전에 이 명령을 사용할
 때는 먼저 체크아웃한 소스의 버전을 확인하세요.
 
@@ -215,7 +215,7 @@ Python CLI를 덮어쓰지 않으려면 격리 prefix에 설치·제거할 수 �
 npm ci --ignore-scripts
 npm run build
 npm pack --ignore-scripts
-npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.0.tgz
+npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.1.tgz
 & "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version
 # Later: npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer
 ```
@@ -320,8 +320,8 @@ session-peer list --host alpha --host user@[2001:db8::1] \
   `user@[2001:db8::1]`) 쓸 수 있습니다. 영역 ID(`%`)는 거부합니다.
 - 결과에 `sshUser`, `sshUserSource`가 추가됩니다. `USER@HOST`나 `-l USER`이면
   `explicit`, `ssh -G`로 확인하면 `ssh_config_or_local_default`, 확인하지 못하면
-  `sshUser:null`과 `unknown`입니다. `-l`과 `USER@HOST`를 함께 쓰면 거부합니다. 명시적인
-  사용자가 없으면 호스트마다 로컬 `ssh -G`를 한 번(최대 5초) 실행합니다. 접속하지는
+  `sshUser:null`과 `unknown`입니다. `-l`과 `USER@HOST`를 함께 쓰면 거부합니다. 로컬
+  `ssh -G`로 생략된 사용자와 경로 후보의 호스트 설정을 확인합니다. 접속하지는
   않지만 ssh(1)·ssh_config(5)에 설명된 대로 일반 `ssh`와 똑같이 SSH 설정을 평가하며,
   `Match exec` 명령도 실행됩니다.
 - 신뢰 경계는 두 가지입니다. 허용 목록은 이 CLI가 명령줄로 넘기는 옵션에만 적용됩니다.
@@ -368,16 +368,26 @@ Python 없이 SSH 대상 머신을 준비하는 방법(버전별 전용 설치 �
   (정확한 `localhost`, 정규 표기 `127.x.y.z`, `::1`, `::ffff:127.x.y.z`, 호스트 이름,
   Tailscale 자기 노드. `127.1`, `0177.0.0.1` 같은 비정규 숫자 표기나 `::7f00:1` 같은
   IPv4 호환 주소는 해당하지 않음), `--host`나 SSH 옵션(`--ssh-jump` 포함)을 주지
-  않았을 때만 로컬로 전달합니다. 사용자가 다르거나 없으면 SSH로 남습니다.
-- **Tailscale.** `tailscale status --json`(3초 제한)은 경로 힌트로만 씁니다. `Online`이
-  불리언 `true`인 피어(MagicDNS 켜짐)는 지정한 SSH 별칭을 그대로 대상으로 쓰고
-  `HostName=<MagicDNS 이름>`을 추가합니다. `HostKeyAlias=<원래 이름>`도 추가하지만,
-  사용자를 확인하는 같은 `ssh -G` 결과에 SSH 설정의 `HostKeyAlias`가 이미 있으면 그
-  값을 유지하고, 확인에 실패하면 아무것도 덮어쓰지 않습니다. 이때 결과의 `host`는
-  MagicDNS 이름, `sshHost`는 지정한 별칭입니다. `Online`이 불리언 `false`인 피어(MagicDNS가
-  꺼져 있어도)나 모호한 이름은 SSH 전에 거부합니다(`tailscale_peer_offline`,
-  `tailscale_destination_ambiguous`). 그 밖의 `Online` 값, MagicDNS 꺼짐, 모르는 이름,
-  중지되었거나 없는 Tailscale, `SESSION_PEER_TAILSCALE=off`는 일반 SSH로 처리합니다.
+  않았을 때만 로컬로 전달합니다. 사용자가 다르거나 없으면 SSH로 남습니다. SSH가
+  설치되어 있으면 루프백도 완전한 `ssh -G` 결과에서 같은 호스트, 22번 포트 및 직접
+  경로를 확인해야 합니다. 모호하거나 DNS 루트가 명시된 이름도 SSH로 남습니다.
+  SSH 실행 파일이 없으면 그 밖의 조건을 충족하는 자기 경로는 로컬로 유지합니다.
+- **Tailscale.** `tailscale status --json`(3초 제한)은 경로를 정할 때만 참고합니다.
+  DNS 이름과 `100.64.0.0/10` 또는 `fd7a:115c:a1e0::/48`의 장비 주소만 사용하고,
+  짧은 이름은 현재 tailnet 안에서만
+  사용합니다. 명시적인 DNS 루트, 다른 `HostName`, 프록시나 제어 소켓 경로
+  (`--ssh-jump`, `--ssh-control-path` 포함), 불완전한 `ssh -G` 결과는 OpenSSH 설정을
+  따릅니다. SSH 회신 URI는 모호하지 않은 자기 이름이며 22번 포트로 직접 접속하는
+  설정이거나 SSH 실행 파일이 없을 때만 로컬로 전달합니다. 명시한 회신 호스트 이름은
+  수신자가 해석합니다. 직접 접속하며 별도 매핑이 없는 것으로 확인된 대상은 오프라인이거나
+  모호하면 접속 전에 거부합니다
+  (`tailscale_peer_offline`, `tailscale_destination_ambiguous`). MagicDNS가 켜진
+  온라인 피어에는 `HostName`과 설정에 없는 경우 원래 이름의 `HostKeyAlias`를
+  추가할 수 있습니다. 변경할 이름으로 `Match` 규칙을 다시 확인하고 사용자, 포트,
+  설정된 호스트 키 별칭을 보존합니다. 두 조회는
+  총 5초를 공유하며 `Match exec`를 실행할 수 있습니다. 이때 `host`는 MagicDNS 이름,
+  `sshHost`는 요청한 이름입니다. 상태가 불명확하면 일반 SSH를 사용합니다.
+  `SESSION_PEER_TAILSCALE=off`로 힌트를 끌 수 있습니다.
 - **회신 경로 점검.** `doctor --check-return-route [--reply-to USER@HOST]`는 진단 대상
   장비(`--host` 대상 또는 현재 장비)에서 `ssh … USER@HOST 'exit 0'`을 실행합니다. batch
   모드, 비밀번호·키보드 대화형 프롬프트 없음, 엄격한 호스트 키, 호스트 키 갱신 없음,
@@ -388,20 +398,23 @@ Python 없이 SSH 대상 머신을 준비하는 방법(버전별 전용 설치 �
   호스트만). `returnRoute`는 `verified` 또는 `failed`와 사유(`return_host_unavailable`,
   `return_host_is_receiver`, `ssh_executable_missing`, `authentication_failed`,
   `host_key_failed`, `timeout`, `transport_failed`, `remote_command_failed`)입니다. 로컬
-  점검에서는 같은 장비의 현재 사용자를 SSH 없이 로컬 경로로 처리합니다. `--host`를 쓰면
+  점검에서는 위의 동일 장비 조건을 충족하는 경우에 로컬 경로로 처리합니다. `--host`를 쓰면
   장비를 가리킬 수 있는 회신 호스트(DNS 없이 판단: `localhost`, `*.localhost`, 정규 표기
   127.0.0.0/8·0.0.0.0/8, `::1`, `::`, 이들의 `::ffff:` 매핑 형태, IPv4 호환 IPv6(`::a.b.c.d`),
   그리고 리졸버마다 해석이 달라지는 모든 비정규 숫자 표기: 앞자리 0, 네 부분 미만, 16진·8진
   부분, 단일 정수, `127.1`·`0177.0.0.1`·`2130706433`·`4294967296` 같은 범위 초과)는 대상이 자기 자신으로 읽으므로 SSH
   전에 거부합니다(`invalid_return_route`). 대상 쪽에서는 대상 자신의 알려진 이름(사용자와
-  무관)이거나 증명할 수 없는 숫자 표기인 회신 호스트가 `return_host_is_receiver`로 실패하며
-  검증된 로컬 경로로 보고하지 않습니다. 여기서 알려진 이름은 OS 호스트 이름 또는 Tailscale
-  자기 노드의 이름·주소와 정확히 일치하는 경우만 뜻하며, 그 밖의 DNS·LAN 별칭은 감지하지
-  않습니다. 원격 전송도 루프백이나 비정규 숫자 표기의 회신 호스트를 알리지 않습니다
+  무관)이거나 `ssh -G`에서 확인된 `HostName`이 자신의 이름인 경우 및 증명할 수 없는
+  숫자 표기인 회신 호스트가 `return_host_is_receiver`로 실패하며
+  검증된 로컬 경로로 보고하지 않습니다. 수신자가 SSH 설정을 완전하게 확인하지 못하면
+  접속 전에 `transport_failed`로 역방향 점검을 종료합니다. 여기서 알려진 이름은 OS 호스트 이름 또는 Tailscale
+  자기 노드의 이름·주소와 일치하는 경우(동일한 IPv6 주소의 다른 표기 포함)를 뜻하며, SSH
+  설정에서 확인되지 않는 다른 DNS·LAN 별칭은 감지하지 않습니다. 원격 전송도 루프백이나 비정규 숫자 표기의 회신 호스트를 알리지 않습니다
   (`invalid_reply_host`). 자동 실행이나 재시도는 하지 않으며, 정방향 접속이 된다고 이 점검을
   통과한 것으로 보지 않습니다. 이 CLI가 시작하는 다른 `ssh`와 마찬가지로, 점검과 그
   `ssh -G` 사용자 확인은 점검하는 장비에서 신뢰하는 SSH 설정(`ProxyCommand`, `Match exec`
-  포함)을 사용합니다(위의 신뢰 경계 참고). 명령줄 허용 목록은 그 파일에 적용되지 않습니다.
+  포함)을 사용합니다(위의 신뢰 경계 참고). 설정된 프록시가 최종 네트워크 대상을 결정할 수 있으며
+  접속 전 점검은 설정에서 확인한 `HostName`까지만 판단합니다. 명령줄 허용 목록은 그 파일에 적용되지 않습니다.
 
 <a id="what-success-means"></a>
 ## 성공의 의미
@@ -485,7 +498,7 @@ Windows x64/Node 24에서 실제 TUI로 확인한 ACK는 별도의 일회성 증
 <a id="package-release"></a>
 ## npm 릴리스
 
-아래 레지스트리 조회로 0.7.0의 현재 제공 여부와 npm 태그를 확인하세요. 날짜가 기록된 준비 근거는 이후 발행 결과를 입증하지 않습니다.
+아래 레지스트리 조회로 0.7.1의 현재 제공 여부와 npm 태그를 확인하세요. 날짜가 기록된 준비 근거는 이후 발행 결과를 입증하지 않습니다.
 
 0.3.2는 2026-10-07 KST에, 0.3.1은 2026-10-04 KST에 공개·검증했습니다.
 [0.3.2 공개 기록](../VALIDATION.md#public-032--2026-10-07-kst)과
@@ -496,7 +509,7 @@ Windows x64/Node 24에서 실제 TUI로 확인한 ACK는 별도의 일회성 증
 설치 전에는 정확한 버전과 현재 npm 태그를 확인하세요.
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
+npm view session-peer@0.7.1 version dist.integrity
 npm view session-peer dist-tags
 ```
 
@@ -552,7 +565,7 @@ session-peer update --check --channel preview --output-format text
 `updateCommand`는 실행 중인 CLI 경로로 설치 주체를 확인할 수 있을 때 사용자에게 안내합니다.
 해당하는 경우는
 자체 `session-peer` 실행기가 이 패키지를 가리키는 npm 전역 prefix(기본, Homebrew, nvm,
-nvm-windows, fnm. 예: `npm install --global --ignore-scripts session-peer@0.7.0`),
+nvm-windows, fnm. 예: `npm install --global --ignore-scripts session-peer@0.7.1`),
 매니페스트에 `session-peer`가 선언된 pnpm·Yarn·Bun 전역 저장소, Volta, npx 캐시입니다.
 프로젝트 설치(`npm_project`, `pnpm_project`), 소스 체크아웃(`source`), 그 밖의
 경우(`unknown`)에는 `updateCommand: null`과 `guidance` 문장만 돌려주므로, 관련 없는 현재
@@ -648,4 +661,4 @@ native 전송 관찰은 macOS arm64의 정확한 Codex 0.160.1/0.162.1과 이미
 
 [전달 관측 명세](api.md#unreleased-local-delivery-observation--72)
 
-Linux·Windows의 native 주입 관측은 미지원입니다. 0.7.0 소스는 선택할 수 없는 Linux arm64 Codex 0.162.1 후보(고정된 업스트림 `aarch64-unknown-linux-musl` 실행 파일, 스키마, 주입 테스트 1회)를 기록하며 Linux 관측을 활성화하지 않습니다. Linux native 관측은 계속 미지원입니다. 지원되는 POSIX ledger에서는 운영자가 명시적으로 확인한 수령 사실을 `operator_confirmed`로 기록할 수 있지만, 자동 ACK 수집은 아닙니다. 0.4.0 범위는 검증된 macOS 관측과 명시적 운영자 확인입니다. Linux·Windows 관측과 receipt bootstrap은 각각 [#130](https://github.com/abruption/session-peer-ts/issues/130), [#131](https://github.com/abruption/session-peer-ts/issues/131), [#132](https://github.com/abruption/session-peer-ts/issues/132)에서 후속 작업으로 관리합니다.
+Linux·Windows의 native 주입 관측은 미지원입니다. 0.7.1 소스는 선택할 수 없는 Linux arm64 Codex 0.162.1 후보(고정된 업스트림 `aarch64-unknown-linux-musl` 실행 파일, 스키마, 주입 테스트 1회)를 기록하며 Linux 관측을 활성화하지 않습니다. Linux native 관측은 계속 미지원입니다. 지원되는 POSIX ledger에서는 운영자가 명시적으로 확인한 수령 사실을 `operator_confirmed`로 기록할 수 있지만, 자동 ACK 수집은 아닙니다. 0.4.0 범위는 검증된 macOS 관측과 명시적 운영자 확인입니다. Linux·Windows 관측과 receipt bootstrap은 각각 [#130](https://github.com/abruption/session-peer-ts/issues/130), [#131](https://github.com/abruption/session-peer-ts/issues/131), [#132](https://github.com/abruption/session-peer-ts/issues/132)에서 후속 작업으로 관리합니다.

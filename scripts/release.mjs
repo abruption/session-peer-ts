@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 export const repository = 'abruption/session-peer-ts';
 export const registry = 'https://registry.npmjs.org';
-const stableVersion = '0.7.0';
-const previousStable = '0.6.2';
-const previousStableIntegrity = 'sha512-gYBJQz/YcS7Dw6DRCZDHhWf8nzays9I+YLGz/f2clUlSmCWFnE/7s0f4uRFi+o27a2l4l2pLPawhd/bof9nefg==';
+const stableVersion = '0.7.1';
+const previousStable = '0.7.0';
+const previousStableIntegrity = 'sha512-NW71ohW2p0jjfN+G21RHPSfTvfCHCERyRZ6gJSpfQNL6HXK0Qa4dxeneHbL6OSgaH0lCrY8Znd48FgJfKUsSOg==';
 const verifiedPreview = '0.1.0-preview.1';
 const verifiedPreviewIntegrity = 'sha512-h4SMvrQ/LWA9osd4EHIs9rSTqv1u+S3MXQAmn+yG/gZ9+7NwYMutq+Oa5K/0ggIq61Wfwdh11Cv+5YdEffiNMA==';
 export const packageFiles = ['UNICODE-LICENSE.txt', 'dist/casefold.js', 'dist/casefold.d.ts', 'dist/help.js', 'dist/help.d.ts', 'dist/output.js', 'dist/output.d.ts', 'CONTRIBUTING.md', 'LICENSE', 'PARITY.md', 'README.ja.md', 'README.ko.md',

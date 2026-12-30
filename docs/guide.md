@@ -6,7 +6,7 @@
 
 Use this guide to install and run the CLI.
 
-**Documentation and source version: 0.7.0.** Both SSH endpoints must use the same TypeScript version.
+**Documentation and source version: 0.7.1.** Both SSH endpoints must use the same TypeScript version.
 
 [Codex storage restrictions](api.md#codex-storage-configuration) apply to ordinary sends. Windows Codex send and dry-run stop before queueing.
 
@@ -29,7 +29,7 @@ Use this guide to install and run the CLI.
 **Find and message running Claude Code and Codex sessions, locally or over SSH.**
 This TypeScript client runs on Node.js without Python.
 
-This guide describes **version 0.7.0**. The npm package and CLI command are both **`session-peer`**. This
+This guide describes **version 0.7.1**. The npm package and CLI command are both **`session-peer`**. This
 project does not provide a Relay server or hosted service.
 
 ## Quick start
@@ -37,12 +37,12 @@ project does not provide a Relay server or hosted service.
 Use Node **22.13+ within 22.x or 24.x**. Check which `session-peer` your PATH
 selects if the Python CLI is already installed; both packages use that command.
 
-**Version 0.7.0 installation:** check registry availability and review the chosen release before running the npm install/update examples. If that version is unavailable, use the [reviewed source build](#build-from-source).
+**Version 0.7.1 installation:** check registry availability and review the chosen release before running the npm install/update examples. If that version is unavailable, use the [reviewed source build](#build-from-source).
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
-npm install --global --ignore-scripts session-peer@0.7.0
-session-peer --version  # session-peer 0.7.0 (typescript)
+npm view session-peer@0.7.1 version dist.integrity
+npm install --global --ignore-scripts session-peer@0.7.1
+session-peer --version  # session-peer 0.7.1 (typescript)
 session-peer list --agent claude --json
 session-peer send --to CLAUDE_PID --message 'Please review the API contract.' --dry-run --json
 ```
@@ -114,7 +114,7 @@ submits nothing. JSON adds sanitized `codexHomeResolution` and, when supplied by
 native queue output, `queueId`; neither confirms consumption. See the
 [selection contract](../PARITY.md#source-codex-home-selection--17--020).
 Published **0.1.0** still requires an explicit live home and has no inactive opt-in.
-On SSH, both ends need the same TypeScript client version (0.7.0).
+On SSH, both ends need the same TypeScript client version (0.7.1).
 
 ### Claude profiles on macOS
 
@@ -164,11 +164,11 @@ npm run build
 node dist/cli.js --version
 npm pack --ignore-scripts
 # Optional global install: first check which session-peer your PATH selects.
-npm install --global --ignore-scripts ./session-peer-0.7.0.tgz
+npm install --global --ignore-scripts ./session-peer-0.7.1.tgz
 session-peer --version
 ```
 
-Expected for version 0.7.0: `session-peer 0.7.0 (typescript)`. Keep the `./...tgz` path to
+Expected for version 0.7.1: `session-peer 0.7.1 (typescript)`. Keep the `./...tgz` path to
 select the locally built artifact. Check the checkout version before using
 these commands for a later release.
 
@@ -188,7 +188,7 @@ On Windows PowerShell, inspect competing commands with
 npm ci --ignore-scripts
 npm run build
 npm pack --ignore-scripts
-npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.0.tgz
+npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.1.tgz
 & "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version
 # Later: npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer
 ```
@@ -301,8 +301,8 @@ session-peer list --host alpha --host user@[2001:db8::1] \
   `user@[2001:db8::1]`); zone IDs are refused.
 - Results add `sshUser` and `sshUserSource`: `explicit` for `USER@HOST` or
   `-l USER`, `ssh_config_or_local_default` from `ssh -G`, or `unknown` with
-  `sshUser:null`. `-l` together with `USER@HOST` is refused. Without an explicit
-  user, a local `ssh -G` runs once per host, limited to 5 s. It does not
+  `sshUser:null`. `-l` together with `USER@HOST` is refused. A local `ssh -G`
+  checks the login when omitted and the host for routing candidates. It does not
   connect, but as ssh(1) and ssh_config(5) describe, it evaluates your ssh
   configuration, including `Match exec` commands, just as a normal `ssh` would.
 - Two trust boundaries apply. The allowlist governs only the options this CLI
@@ -351,18 +351,27 @@ Since 0.3.0 (not in 0.2.1 or earlier), the CLI adds sender context and generated
   canonical `127.x.y.z`, `::1`, `::ffff:127.x.y.z`, the host name or the
   Tailscale self node; never a non-canonical numeric such as `127.1` or
   `0177.0.0.1`, nor an IPv4-compatible address such as `::7f00:1`), and no `--host` or SSH option (including `--ssh-jump`) was given. A
-  different or missing user stays SSH.
-- **Tailscale.** `tailscale status --json` (3 s bound) is a routing hint only.
-  A peer whose `Online` is the boolean `true` (with MagicDNS on) keeps your SSH
-  alias as the destination and adds `HostName=<MagicDNS name>`. It also adds
-  `HostKeyAlias=<original name>`, unless the same `ssh -G` that reads the user
-  shows a `HostKeyAlias` already set in your ssh config (that one is kept), or
-  that lookup fails (nothing is overridden). The result `host` is then the
-  MagicDNS name, and `sshHost` is the alias you gave. A peer whose `Online` is
-  the boolean `false`, even with MagicDNS off, or an ambiguous name, is refused
-  before SSH (`tailscale_peer_offline`, `tailscale_destination_ambiguous`). Any
-  other `Online` value, MagicDNS off, an unknown name, a stopped or missing
-  Tailscale, or `SESSION_PEER_TAILSCALE=off` means ordinary SSH.
+  different or missing user stays SSH. Even for loopback names, when SSH is
+  installed, local delivery requires a complete `ssh -G` result with the
+  same host, port 22 and no proxy or control path. An ambiguous or explicitly
+  rooted name stays SSH. An unavailable SSH executable permits an otherwise
+  unambiguous local route.
+- **Tailscale.** `tailscale status --json` (3 s limit) supplies optional hints.
+  Only DNS names and device addresses in `100.64.0.0/10` or
+  `fd7a:115c:a1e0::/48` can select a peer. Short names
+  apply within the current tailnet. Explicit DNS roots, a different `HostName`,
+  proxy or control paths (including `--ssh-jump` and `--ssh-control-path`),
+  and incomplete `ssh -G` output leave routing to OpenSSH. SSH reply URIs
+  normalize to local delivery only for a unique self name with direct SSH
+  configuration on port 22, or when no SSH executable is available. Explicit
+  reply hosts keep their names for the recipient to resolve.
+  For a confirmed direct, unmapped match, an offline or ambiguous peer is refused before a
+  connection (`tailscale_peer_offline`, `tailscale_destination_ambiguous`).
+  With MagicDNS on, an online peer may add `HostName` and, unless configured,
+  `HostKeyAlias` for the original name. The CLI rechecks the proposed name
+  for `Match` rules and preserves the login, port and configured host key alias. Both lookups share a 5 s budget and can run `Match exec`.
+  `host` then reports the MagicDNS name and `sshHost` the requested name.
+  Unknown status uses ordinary SSH. Set `SESSION_PEER_TAILSCALE=off` to skip hints.
 - **Return route.** `doctor --check-return-route [--reply-to USER@HOST]` runs
   `ssh … USER@HOST 'exit 0'` from the diagnosed machine (the `--host`
   destination, or this one). It uses batch mode, no password or
@@ -376,7 +385,7 @@ Since 0.3.0 (not in 0.2.1 or earlier), the CLI adds sender context and generated
   (`return_host_unavailable`, `return_host_is_receiver`,
   `ssh_executable_missing`, `authentication_failed`, `host_key_failed`,
   `timeout`, `transport_failed`, `remote_command_failed`). Locally, this user
-  on this machine is a local route without SSH. With `--host`, a loopback
+  on this machine is a local route under the same-machine conditions above. With `--host`, a loopback
   return host that might name a machine is refused before SSH, without DNS:
   `localhost`, `*.localhost`, canonical 127.0.0.0/8 and 0.0.0.0/8, `::1`,
   `::`, their `::ffff:` mapped forms, IPv4-compatible IPv6 (`::a.b.c.d`), and
@@ -386,16 +395,20 @@ Since 0.3.0 (not in 0.2.1 or earlier), the CLI adds sender context and generated
   refused
   (`invalid_return_route`), because the destination would read it as itself.
   On the destination, a return host that is a known name of the destination
-  itself (for any user) or an unprovable numeric form fails as
+  itself (for any user), including an effective `HostName` observed by `ssh -G`,
+  or an unprovable numeric form fails as
   `return_host_is_receiver` and is never reported as a verified local route.
+  If the receiver cannot inspect a complete SSH configuration, the reverse
+  probe fails as `transport_failed` before connecting.
   "Known name" means only an exact match with the OS host name or the Tailscale
-  self names and addresses; other DNS or LAN aliases of a machine are not
-  detected. Likewise a remote send never advertises a loopback or non-canonical
+  self names and addresses (equivalent IPv6 spellings compare equally). Other
+  DNS or LAN aliases that are not exposed by SSH configuration are not detected. Likewise a remote send never advertises a loopback or non-canonical
   numeric reply host (`invalid_reply_host`). It is never run automatically, never retried, and forward
   reachability never implies it. Like every `ssh` this CLI starts, the probe
   and its `ssh -G` user lookup use your trusted ssh configuration on the
   probing machine, including `ProxyCommand` and `Match exec` (see the trust
-  boundaries above). The command-line allowlist does not apply to that file.
+  boundaries above). A configured proxy may choose the final network endpoint;
+  the pre-connection check can only observe the configured `HostName`. The command-line allowlist does not apply to that file.
 
 ## What success means
 
@@ -514,7 +527,7 @@ separate approval. Licensed under [MIT](../LICENSE).
 
 ## Package release
 
-Public **0.3.2** was verified on 2026-10-07 KST ([immutable checkpoint](../VALIDATION.md#public-032--2026-10-07-kst)). Check current 0.7.0 availability and npm tags with the registry queries below; dated preparation evidence does not establish a later publication outcome.
+Public **0.3.2** was verified on 2026-10-07 KST ([immutable checkpoint](../VALIDATION.md#public-032--2026-10-07-kst)). Check current 0.7.1 availability and npm tags with the registry queries below; dated preparation evidence does not establish a later publication outcome.
 
 Version 0.2.1 was published and verified on 2026-09-29 KST and 0.2.0 on
 2026-09-28 KST; see the [0.2.1 public release record](../VALIDATION.md#public-021--2026-09-29-kst).
@@ -522,7 +535,7 @@ Later releases add their own dated records. Check the exact version and current
 tags before installing:
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
+npm view session-peer@0.7.1 version dist.integrity
 npm view session-peer dist-tags
 ```
 
@@ -575,7 +588,7 @@ and reports `current`, `latest`, `channel` (`latest` by default, or `preview`),
 installation's owner is positively identified from the running CLI's path:
 an npm global prefix whose own `session-peer` launcher points at this package
 (default, Homebrew, nvm, nvm-windows and fnm prefixes), for example
-`npm install --global --ignore-scripts session-peer@0.7.0`; a pnpm, Yarn or Bun
+`npm install --global --ignore-scripts session-peer@0.7.1`; a pnpm, Yarn or Bun
 global store whose manifest declares `session-peer`; Volta; or the npx cache.
 Project installs (`npm_project`, `pnpm_project`), source checkouts (`source`)
 and anything else (`unknown`) get `updateCommand: null` and a `guidance`
@@ -676,4 +689,4 @@ Native observation supports exact Codex 0.160.1/0.162.1 on macOS arm64 with an a
 
 [Observation reference](api.md#unreleased-local-delivery-observation--72)
 
-Native delivery observation is unsupported on Linux and Windows. The 0.7.0 source records a non-selectable Linux arm64 Codex 0.162.1 candidate (pinned upstream `aarch64-unknown-linux-musl` executable, schema and one injection test); it does not enable Linux observation. Linux native observation remains unsupported. The supported POSIX ledger can record an explicitly verified receipt as `operator_confirmed`; this is not automatic ACK collection. The 0.4.0 scope is qualified macOS observation and explicit operator confirmation. Linux, Windows and receipt-bootstrap extensions are tracked separately in [#130](https://github.com/abruption/session-peer-ts/issues/130), [#131](https://github.com/abruption/session-peer-ts/issues/131) and [#132](https://github.com/abruption/session-peer-ts/issues/132).
+Native delivery observation is unsupported on Linux and Windows. The 0.7.1 source records a non-selectable Linux arm64 Codex 0.162.1 candidate (pinned upstream `aarch64-unknown-linux-musl` executable, schema and one injection test); it does not enable Linux observation. Linux native observation remains unsupported. The supported POSIX ledger can record an explicitly verified receipt as `operator_confirmed`; this is not automatic ACK collection. The 0.4.0 scope is qualified macOS observation and explicit operator confirmation. Linux, Windows and receipt-bootstrap extensions are tracked separately in [#130](https://github.com/abruption/session-peer-ts/issues/130), [#131](https://github.com/abruption/session-peer-ts/issues/131) and [#132](https://github.com/abruption/session-peer-ts/issues/132).

@@ -15,7 +15,7 @@ import { enableCliSignalForwarding, stopCliChildren } from './process.js';
 import { envelope, host, reply, VERSION, VERSION_LINE } from './protocol.js';
 import { CHANNELS, checkUpdate, noticeText, refreshCache, refuseSelfUpdate, REFRESH_ARG, updateNotice } from './updates.js';
 import { sshJump, sshOptions, type SshJump } from './ssh.js';
-import { configuredHost, detectedHost, isSelf, probeReturnRoute, unsafeReturnHost, replyUri, returnHost, route, sender, tailnet, type Tailnet } from './replies.js';
+import { configuredHost, detectedHost, localRoute, probeReturnRoute, unsafeReturnHost, replyUri, returnHost, sender, tailnet, type Tailnet } from './replies.js';
 
 const FLAGS = ['--json', '--all', '--dry-run', '--no-from', '--no-reply-to', '--no-update-notice', '--allow-inactive-codex-home', '--check-return-route', '--check', '--request-ack', '--observe-delivery'];
 const VALUES = ['--agent', '--codex-home', '--codex-bin', '--output-format', '--to', '--message', '-m', '--host', '--remote-bin', '--remote-platform', '--ssh-control-path', '--reply-address', '--ssh-opt', '--ssh-jump', '--reply-to', '--return-route-host', '--channel', '--correlation-id', '--wait-for', '--wait-timeout', '--message-file', '--receipt-collector'];
@@ -325,7 +325,7 @@ try {
       if (options.address) {
         const resolution: Record<string, unknown> = { uri: options.address.uri, transport: options.address.transport };
         // A reply URI naming this user on this machine is delivered locally.
-        if (options.address.implicit && options.address.transport === 'ssh' && isSelf(host(options.hosts[0]!), await tailnetStatus())) {
+        if (options.address.implicit && options.address.transport === 'ssh' && await localRoute(host(options.hosts[0]!), await tailnetStatus())) {
           options.hosts = []; requested = []; Object.assign(resolution, { transport: 'local', normalizedFrom: 'ssh_self' });
         }
         routing.addressResolution = resolution;
@@ -334,10 +334,11 @@ try {
       let address = options.values.get('--reply-address');
       if (!address && !noReply && identity) {
         const configured = configuredHost(options.values.get('--reply-to'));
-        let destination = configured ? route(returnHost(configured), await tailnetStatus()).canonical : undefined;
+        // The receiving machine resolves its own SSH aliases.
+        let destination = configured ? returnHost(configured) : undefined;
         // Sent to another machine, a loopback or non-canonical numeric reply host could name the receiver.
         if (destination && options.hosts.length && unsafeReturnHost(destination)) throw new Refusal('invalid_reply_host');
-        const local = !options.hosts.length && (!destination || isSelf(destination, await tailnetStatus()));
+        const local = !options.hosts.length && (!destination || await localRoute(destination, await tailnetStatus()));
         if (!local && !destination) {
           const detected = detectedHost(await tailnetStatus());
           try { destination = detected ? returnHost(detected) : undefined; } catch { destination = undefined; }

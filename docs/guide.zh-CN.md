@@ -6,7 +6,7 @@
 
 本指南介绍如何安装和使用 CLI。
 
-**文档和源码版本：0.7.0。** SSH 两端必须使用相同的 TypeScript 版本。
+**文档和源码版本：0.7.1。** SSH 两端必须使用相同的 TypeScript 版本。
 
 普通 Codex 发送受[存储检查规则](api.md#codex-storage-configuration)约束。Windows 上的 Codex 发送和 dry-run 会在消息入队前停止。
 
@@ -26,7 +26,7 @@
 
 向正在运行的 **Claude Code 和 Codex 会话**发送消息，支持本机和跨机器 SSH。这是运行于 Node.js 的 TypeScript 客户端，不需要 Python。
 
-**这是 0.7.0 使用指南。**包名为 `session-peer`，CLI 命令为 **`session-peer`**。本项目不提供 Relay 服务器或托管服务。
+**这是 0.7.1 使用指南。**包名为 `session-peer`，CLI 命令为 **`session-peer`**。本项目不提供 Relay 服务器或托管服务。
 
 ## 功能与边界
 
@@ -45,7 +45,7 @@
 
 构建后，`node dist/cli.js list --json` 合并列出 Claude/Codex，`list --agent codex --json` 查找已知 home。公开 npm **0.1.0** 仍要求显式 agent，以及 Codex 列表所需的 home；安装命令和显式的 `list`、`send` 命令也适用于 0.1.0。
 
-范围仅限默认 `~/.codex`、`CODEX_HOME`、macOS Orca 下的直接账户 home，以及 JSON 数组 `SESSION_PEER_CODEX_HOMES`。`--codex-home` 固定 Codex 列表并绕过无关配置错误；`--agent claude` 完全跳过 Codex 探索。同一 home 的别名合并，不同 home 的相同 UUID 保留。发送时使用每行的 `codexHome`。可选 home 缺失不是错误；显式 home 缺失或无效会保留成功读取的行，并返回退出码 1。列表不会选择 writer 或提交消息。[列表契约](../PARITY.md#source-unified-listing-contract--16--020)说明排序、诊断、`--all` 和 SSH 行为。当前源码中，Codex 发送在省略 `--codex-home` 时选择唯一且稳定的 live writer；显式 home 仍会检查所有已知竞争 home。非活动队列提交需要已保存的线程、所有候选均确认非活动，以及 `--codex-home HOME --allow-inactive-codex-home`，不会执行 wake/resume。Dry-run 不提交。JSON 新增诊断 `codexHomeResolution`，且仅在原生输出提供时包含 `queueId`；两者均不代表消费确认。请参阅[选择契约](../PARITY.md#source-codex-home-selection--17--020)。公开 **0.1.0** 仍需要显式 live home，且没有非活动许可选项。SSH 两端需要相同的 TypeScript 客户端版本（0.7.0）。
+范围仅限默认 `~/.codex`、`CODEX_HOME`、macOS Orca 下的直接账户 home，以及 JSON 数组 `SESSION_PEER_CODEX_HOMES`。`--codex-home` 固定 Codex 列表并绕过无关配置错误；`--agent claude` 完全跳过 Codex 探索。同一 home 的别名合并，不同 home 的相同 UUID 保留。发送时使用每行的 `codexHome`。可选 home 缺失不是错误；显式 home 缺失或无效会保留成功读取的行，并返回退出码 1。列表不会选择 writer 或提交消息。[列表契约](../PARITY.md#source-unified-listing-contract--16--020)说明排序、诊断、`--all` 和 SSH 行为。当前源码中，Codex 发送在省略 `--codex-home` 时选择唯一且稳定的 live writer；显式 home 仍会检查所有已知竞争 home。非活动队列提交需要已保存的线程、所有候选均确认非活动，以及 `--codex-home HOME --allow-inactive-codex-home`，不会执行 wake/resume。Dry-run 不提交。JSON 新增诊断 `codexHomeResolution`，且仅在原生输出提供时包含 `queueId`；两者均不代表消费确认。请参阅[选择契约](../PARITY.md#source-codex-home-selection--17--020)。公开 **0.1.0** 仍需要显式 live home，且没有非活动许可选项。SSH 两端需要相同的 TypeScript 客户端版本（0.7.1）。
 
 ### 0.2.0 CLI 易用性
 
@@ -93,15 +93,15 @@ macOS、Linux 或 Windows native；Node **22.x 中的 22.13 及以上，或 24.x
 
 使用 Node 22.x 的 22.13 及以上或 24.x，并确认要安装的确切版本是否已发布。Python CLI 也使用同一个命令名；若已有安装，请先检查 PATH。
 
-**安装 0.7.0：** 运行 npm 安装或更新示例前，请确认注册表可用性并审核所选发布版本。如该版本不可用，请使用[已审核的源码构建](#从源码构建)。
+**安装 0.7.1：** 运行 npm 安装或更新示例前，请确认注册表可用性并审核所选发布版本。如该版本不可用，请使用[已审核的源码构建](#从源码构建)。
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
-npm install --global --ignore-scripts session-peer@0.7.0
+npm view session-peer@0.7.1 version dist.integrity
+npm install --global --ignore-scripts session-peer@0.7.1
 session-peer --version
 ```
 
-预期输出：`session-peer 0.7.0 (typescript)`。
+预期输出：`session-peer 0.7.1 (typescript)`。
 
 1. 用 `session-peer list --agent claude --json` 查找目标并选择准确 PID。
 2. 用 `session-peer send --to CLAUDE_PID --message 'Please reply after checking.' --dry-run --json` 验证，不提交。
@@ -120,7 +120,7 @@ npm run build
 node dist/cli.js --version
 npm pack --ignore-scripts
 # 可选：全局安装前先检查 PATH 选择的现有命令
-npm install --global --ignore-scripts ./session-peer-0.7.0.tgz
+npm install --global --ignore-scripts ./session-peer-0.7.1.tgz
 session-peer --version
 ```
 
@@ -130,7 +130,7 @@ session-peer --version
 
 安装前后用 `type -a session-peer` 和 `command -v session-peer` 检查实际执行项。其他实现也可能提供同名命令；请选择 PATH 上的一种，或显式运行 `node /absolute/path/dist/cli.js`。不要用 `--force` 覆盖其他管理器的文件。本包不会自动安装、删除或调整 Python 包、技能或服务。卸载使用 `npm uninstall --global session-peer`，随后再次检查 PATH。
 
-在 Windows PowerShell 中用 `Get-Command session-peer -All` 检查已有命令。为了不替换 Python CLI，可先执行 `npm ci --ignore-scripts`、`npm run build`、`npm pack --ignore-scripts`，再用 `npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.0.tgz` 安装到隔离目录。以 `& "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version` 验证，并可用 `npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer` 卸载。
+在 Windows PowerShell 中用 `Get-Command session-peer -All` 检查已有命令。为了不替换 Python CLI，可先执行 `npm ci --ignore-scripts`、`npm run build`、`npm pack --ignore-scripts`，再用 `npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.1.tgz` 安装到隔离目录。以 `& "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version` 验证，并可用 `npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer` 卸载。
 
 ## 使用
 
@@ -173,7 +173,7 @@ session-peer list --host alpha --host user@[2001:db8::1] \
 - 每个目标按顺序只进行一次预检和最多一次请求。被拒绝或 `unknown` 的主机不会阻止下一个主机，也不会重试或改发到其他目标。请逐个检查元素后再采取行动。
 - `--ssh-opt` 只接受 `-p PORT`、`-l USER`、`-i IDENTITY_FILE`、`-o Port=…`、`-o User=…`、`-o IdentityFile=…`、`-o IdentitiesOnly=yes|no`、`-4` 和 `-6`。其他选项一律拒绝（`unsupported_ssh_option`），包括 `ProxyCommand`、`LocalCommand`、`-F`、`Include`、`-J`/`ProxyJump` 以及对 `BatchMode`/`StrictHostKeyChecking` 的修改。请用 `--ssh-jump` 代替 `-J`：OpenSSH 自带的 `-J` 跳板连接不会获得命令行中的 `BatchMode` 和 `StrictHostKeyChecking`。
 - IPv6 字面量可以不带方括号（`2001:db8::1`），也可以带方括号（`[2001:db8::1]`、`user@[2001:db8::1]`）；区域 ID（`%`）会被拒绝。
-- 结果新增 `sshUser` 和 `sshUserSource`：`USER@HOST` 或 `-l USER` 为 `explicit`；通过 `ssh -G` 得到的为 `ssh_config_or_local_default`；无法确定时为 `sshUser:null` 和 `unknown`。同时使用 `-l` 和 `USER@HOST` 会被拒绝。没有显式用户时，会为每个主机在本地运行一次 `ssh -G`（最长 5 秒）。它不建立连接，但如 ssh(1) 和 ssh_config(5) 所述，会像普通 `ssh` 一样解析 SSH 配置，包括执行 `Match exec` 命令。
+- 结果新增 `sshUser` 和 `sshUserSource`：`USER@HOST` 或 `-l USER` 为 `explicit`；通过 `ssh -G` 得到的为 `ssh_config_or_local_default`；无法确定时为 `sshUser:null` 和 `unknown`。同时使用 `-l` 和 `USER@HOST` 会被拒绝。本地 `ssh -G` 用于查询未指定的登录用户和候选路由的主机配置。它不建立连接，但如 ssh(1) 和 ssh_config(5) 所述，会像普通 `ssh` 一样解析 SSH 配置，包括执行 `Match exec` 命令。
 - 存在两条信任边界。允许列表只约束本 CLI 在命令行上传递的选项。你自己的 `~/.ssh/config`（以及系统配置）属于受信任的用户配置，其中的 `ProxyCommand`、`ProxyJump`、`Match exec` 等设置，会像你自己运行 `ssh` 时一样，作用于本 CLI 启动的每个 `ssh`。
 
 关于在不依赖 Python 的情况下准备目标机器（按版本划分的专用安装目录、完整性校验、所有权与回滚规则），以及独立于包版本的协议兼容性约定，设计提案见[远程部署 ADR](design/remote-deployment.md)。该提案尚未实现，上述相同版本要求仍然适用。
@@ -187,9 +187,9 @@ session-peer list --host alpha --host user@[2001:db8::1] \
 - **发送者。** 在 Claude Code 中，`CLAUDE_CODE_MESSAGING_SOCKET` 必须恰好匹配一个已注册且存活的会话；该会话唯一且可打印的名称（否则用 PID）成为 `From: claude:NAME`。在 Codex 中，有效的 `CODEX_THREAD_ID`（或 `CODEX_SESSION_ID`）成为 `From: codex:UUID`。证据冲突、嵌套或无效时不确定发送者，此时也不生成回复路由。`--no-from` 只省略 From。
 - **自动 Reply-To。** 有发送者且未指定 `--no-reply-to` 时，本机发送附加 `transport=local` 的 URI；SSH 发送或指定 `--reply-to` 时附加 `transport=ssh` 的 URI，主机依次取 `--reply-to HOST`、`SESSION_PEER_REPLY_HOST`、`CC_PEER_REPLY_HOST`、本机的 tailnet 名称或地址。不含用户的主机会加上当前用户。找不到主机时不附加 SSH 路由。`--reply-address URI` 仍是显式的替代方式。`--reply-to`、`--reply-address` 和 `--no-reply-to` 互斥。所有 URI 都用与 `--to` 相同的解析器校验。
 - **JSON。** `replyRoute` 报告生成的路由：本机路由为 `verified`（`same_machine_route`），SSH 路由为 `unverified`（`reverse_ssh_not_checked`）。`--to` 为 URI 时，`addressResolution` 记录其传输方式；若改为本机投递，还会记录 `normalizedFrom: "ssh_self"`。
-- **同一台机器。** 只有当 SSH 回复 URI 的主机包含当前操作系统用户、以精确形式指向本机（精确的 `localhost`、规范的 `127.x.y.z`、`::1`、`::ffff:127.x.y.z`、主机名或 Tailscale 自身节点；`127.1`、`0177.0.0.1` 等非规范数字形式以及 `::7f00:1` 等 IPv4 兼容地址都不算），且未给出 `--host` 或 SSH 选项（包括 `--ssh-jump`）时，才改为本机投递。用户不同或缺失时仍走 SSH。
-- **Tailscale。** `tailscale status --json`（限时 3 秒）只作为路由提示。`Online` 为布尔值 `true` 的节点（MagicDNS 开启）保留你给出的 SSH 别名作为目标，并添加 `HostName=<MagicDNS 名称>`；同时添加 `HostKeyAlias=<原名称>`，但如果查询用户的同一次 `ssh -G` 显示 SSH 配置中已设置 `HostKeyAlias`，则保留该值，查询失败时也不覆盖任何设置。此时结果中的 `host` 为 MagicDNS 名称，`sshHost` 为你给出的别名。`Online` 为布尔值 `false` 的节点（即使 MagicDNS 关闭）或有歧义的名称在 SSH 之前被拒绝（`tailscale_peer_offline`、`tailscale_destination_ambiguous`）。其他 `Online` 值、MagicDNS 关闭、未知名称、已停止或未安装的 Tailscale，以及 `SESSION_PEER_TAILSCALE=off`，都按普通 SSH 处理。
-- **回程路由检查。** `doctor --check-return-route [--reply-to USER@HOST]` 在被诊断的机器（`--host` 目标或本机）上执行 `ssh … USER@HOST 'exit 0'`：batch 模式、禁止密码和键盘交互提示、严格主机密钥、不更新主机密钥、不使用控制套接字、连接超时 5 秒。8 秒时限只作用于最后这条 `ssh` 命令；此前的 Tailscale 状态查询（3 秒）和 `ssh -G` 查询（5 秒）各有自己的时限。`exit 0` 在 POSIX shell、cmd.exe 和 PowerShell 中都是空操作，因此回程主机可以是以其中任一为默认 shell 的 OpenSSH 服务器（只有 POSIX 回程主机有夹具覆盖）。`returnRoute` 为 `verified` 或 `failed`，并附原因（`return_host_unavailable`、`return_host_is_receiver`、`ssh_executable_missing`、`authentication_failed`、`host_key_failed`、`timeout`、`transport_failed`、`remote_command_failed`）。本机检查时，同一台机器的当前用户按本机路由处理，不启动 SSH。使用 `--host` 时，可能指向某台机器自身的回程主机（不经 DNS 判断：`localhost`、`*.localhost`、规范形式的 127.0.0.0/8 和 0.0.0.0/8、`::1`、`::`、它们的 `::ffff:` 映射形式、IPv4 兼容 IPv6（`::a.b.c.d`），以及各解析器解释不一的所有非规范数字形式：前导零、少于四段、十六进制或八进制段、单个整数、`127.1`、`0177.0.0.1`、`2130706433`、`4294967296` 等越界值）会被目标机器理解为它自己，因此在 SSH 之前被拒绝（`invalid_return_route`）。在目标机器上，若回程主机是目标机器自身的已知名称（无论用户）或无法证明的数字形式，则以 `return_host_is_receiver` 失败，绝不报告为已验证的本机路由。“已知名称”仅指与操作系统主机名或 Tailscale 自身节点的名称、地址完全一致；其他 DNS 或局域网别名无法识别。远程发送同样不会公布回环或非规范数字形式的回复主机（`invalid_reply_host`）。该检查从不自动运行、从不重试，正向可达也绝不代表回程可达。与本 CLI 启动的其他 `ssh` 一样，该检查及其 `ssh -G` 用户查询会使用执行检查的机器上受信任的 SSH 配置（包括 `ProxyCommand` 和 `Match exec`，见上文的信任边界）。命令行允许列表不适用于该配置文件。
+- **同一台机器。** 只有当 SSH 回复 URI 的主机包含当前操作系统用户、以精确形式指向本机（精确的 `localhost`、规范的 `127.x.y.z`、`::1`、`::ffff:127.x.y.z`、主机名或 Tailscale 自身节点；`127.1`、`0177.0.0.1` 等非规范数字形式以及 `::7f00:1` 等 IPv4 兼容地址都不算），且未给出 `--host` 或 SSH 选项（包括 `--ssh-jump`）时，才改为本机投递。用户不同或缺失时仍走 SSH。如果已安装 SSH，即使是回环名称也必须通过完整的 `ssh -G` 输出确认相同主机、22 端口和直接连接。歧义名称或显式 DNS 根仍使用 SSH。SSH 可执行文件缺失时，满足其他条件的自身路由仍按本机投递。
+- **Tailscale。** `tailscale status --json`（限时 3 秒）只提供路由提示。仅通过 DNS 名称及 `100.64.0.0/10` 或 `fd7a:115c:a1e0::/48` 中的设备地址匹配节点，短名称仅适用于当前 tailnet。显式 DNS 根、不同的 `HostName`、代理或控制套接字路径（包括 `--ssh-jump`、`--ssh-control-path`）以及不完整的 `ssh -G` 输出均由 OpenSSH 处理。只有唯一的自身名称且确认 SSH 直接连接到 22 端口，或没有 SSH 可执行文件时，才将 SSH 回复 URI 转为本地投递。显式指定的回复主机名由接收端解析。对于已确认直接连接且未另行映射的目标，节点离线或名称有歧义时会在连接前拒绝（`tailscale_peer_offline`、`tailscale_destination_ambiguous`）。启用 MagicDNS 且节点在线时，可添加 `HostName`，仅在未配置时添加使用原名称的 `HostKeyAlias`。CLI 会用候选名称再次检查 `Match` 规则，并保留登录用户、端口及已配置的主机密钥别名。两次查询共用 5 秒时限，可能执行 `Match exec`。此时 `host` 为 MagicDNS 名称，`sshHost` 为请求的名称。状态未知时使用普通 SSH。设置 `SESSION_PEER_TAILSCALE=off` 可关闭提示。
+- **回程路由检查。** `doctor --check-return-route [--reply-to USER@HOST]` 在被诊断的机器（`--host` 目标或本机）上执行 `ssh … USER@HOST 'exit 0'`：batch 模式、禁止密码和键盘交互提示、严格主机密钥、不更新主机密钥、不使用控制套接字、连接超时 5 秒。8 秒时限只作用于最后这条 `ssh` 命令；此前的 Tailscale 状态查询（3 秒）和 `ssh -G` 查询（5 秒）各有自己的时限。`exit 0` 在 POSIX shell、cmd.exe 和 PowerShell 中都是空操作，因此回程主机可以是以其中任一为默认 shell 的 OpenSSH 服务器（只有 POSIX 回程主机有夹具覆盖）。`returnRoute` 为 `verified` 或 `failed`，并附原因（`return_host_unavailable`、`return_host_is_receiver`、`ssh_executable_missing`、`authentication_failed`、`host_key_failed`、`timeout`、`transport_failed`、`remote_command_failed`）。本机检查时，按上述同一台机器的条件处理本机路由。使用 `--host` 时，可能指向某台机器自身的回程主机（不经 DNS 判断：`localhost`、`*.localhost`、规范形式的 127.0.0.0/8 和 0.0.0.0/8、`::1`、`::`、它们的 `::ffff:` 映射形式、IPv4 兼容 IPv6（`::a.b.c.d`），以及各解析器解释不一的所有非规范数字形式：前导零、少于四段、十六进制或八进制段、单个整数、`127.1`、`0177.0.0.1`、`2130706433`、`4294967296` 等越界值）会被目标机器理解为它自己，因此在 SSH 之前被拒绝（`invalid_return_route`）。在目标机器上，若回程主机是目标机器自身的已知名称（无论用户，含 `ssh -G` 确认的 `HostName`）或无法证明的数字形式，则以 `return_host_is_receiver` 失败，绝不报告为已验证的本机路由。若接收端无法完整检查 SSH 配置，则在连接前以 `transport_failed` 结束回程检查。“已知名称”仅指与操作系统主机名或 Tailscale 自身节点的名称、地址一致（含同一 IPv6 地址的不同写法）；SSH 配置未体现的其他 DNS 或局域网别名无法识别。远程发送同样不会公布回环或非规范数字形式的回复主机（`invalid_reply_host`）。该检查从不自动运行、从不重试，正向可达也绝不代表回程可达。与本 CLI 启动的其他 `ssh` 一样，该检查及其 `ssh -G` 用户查询会使用执行检查的机器上受信任的 SSH 配置（包括 `ProxyCommand` 和 `Match exec`，见上文的信任边界）。配置的代理可能决定最终网络目标；连接前的检查仅能观察配置中的 `HostName`。命令行允许列表不适用于该配置文件。
 
 ## 成功含义与安全性
 
@@ -248,14 +248,14 @@ Python 只用作开发时的比较基准（v1.1.0，`8ca77cf31254c8287a2593fe484
 
 ## npm 版本
 
-公开 **0.3.2** 于 2026-10-07 KST 完成验证（[不可变公开记录](../VALIDATION.md#public-032--2026-10-07-kst)）。请用下方注册表查询确认 0.7.0 的当前可用性和 npm 标签；带日期的准备证据不能证明后续发布结果。
+公开 **0.3.2** 于 2026-10-07 KST 完成验证（[不可变公开记录](../VALIDATION.md#public-032--2026-10-07-kst)）。请用下方注册表查询确认 0.7.1 的当前可用性和 npm 标签；带日期的准备证据不能证明后续发布结果。
 
 0.2.1 已于 2026-09-29 KST、0.2.0 已于 2026-09-28 KST 公开并验证。请参阅
 [0.2.1 公开记录](../VALIDATION.md#public-021--2026-09-29-kst)（之后的版本各自追加带日期的记录），
 安装前核对准确版本与当前标签。
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
+npm view session-peer@0.7.1 version dist.integrity
 npm view session-peer dist-tags
 ```
 
@@ -295,7 +295,7 @@ dist-tag（3 秒超时，不重试），并报告 `current`、`latest`、`channe
 `ahead`）、`managedBy`、`updateCommand` 和 `guidance`。只有根据当前 CLI 路径能确切识别
 安装的管理方时才给出命令：其自身 `session-peer` 启动器指向本包的 npm 全局 prefix
 （默认、Homebrew、nvm、nvm-windows、fnm，例如
-`npm install --global --ignore-scripts session-peer@0.7.0`），清单中声明了
+`npm install --global --ignore-scripts session-peer@0.7.1`），清单中声明了
 `session-peer` 的 pnpm、Yarn、Bun 全局存储，Volta，或 npx 缓存。项目安装
 （`npm_project`、`pnpm_project`）、源码检出（`source`）以及其他情况（`unknown`）只返回
 `updateCommand: null` 和一句 `guidance`，因此不会给出可能修改无关当前目录的命令。它只报告
@@ -376,4 +376,4 @@ postinstall 不会调用 Skills CLI，安装此技能不会覆盖 Python 技能�
 
 [投递观测规范](api.md#unreleased-local-delivery-observation--72)
 
-Linux、Windows 的 native 注入观察尚不支持。 0.7.0 源码记录了不可选用的 Linux arm64 Codex 0.162.1 候选（固定的上游 `aarch64-unknown-linux-musl` 可执行文件、schema 及一次注入测试），但不启用 Linux 观测；Linux native 观测仍不支持。支持的 POSIX ledger 可将操作人员明确确认的收件事实记录为 `operator_confirmed`，但这不是自动 ACK 收集。0.4.0 范围是已验证的 macOS 观察和操作人员的明确确认。Linux、Windows 观察及 receipt bootstrap 分别作为 [#130](https://github.com/abruption/session-peer-ts/issues/130)、[#131](https://github.com/abruption/session-peer-ts/issues/131)、[#132](https://github.com/abruption/session-peer-ts/issues/132) 的后续工作。
+Linux、Windows 的 native 注入观察尚不支持。 0.7.1 源码记录了不可选用的 Linux arm64 Codex 0.162.1 候选（固定的上游 `aarch64-unknown-linux-musl` 可执行文件、schema 及一次注入测试），但不启用 Linux 观测；Linux native 观测仍不支持。支持的 POSIX ledger 可将操作人员明确确认的收件事实记录为 `operator_confirmed`，但这不是自动 ACK 收集。0.4.0 范围是已验证的 macOS 观察和操作人员的明确确认。Linux、Windows 观察及 receipt bootstrap 分别作为 [#130](https://github.com/abruption/session-peer-ts/issues/130)、[#131](https://github.com/abruption/session-peer-ts/issues/131)、[#132](https://github.com/abruption/session-peer-ts/issues/132) 的后续工作。

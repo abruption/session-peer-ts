@@ -6,7 +6,7 @@
 
 このガイドでは CLI のインストールと使い方を説明します。
 
-**ドキュメントとソースのバージョン: 0.7.0。** SSH の両端で同じ TypeScript バージョンを使用してください。
+**ドキュメントとソースのバージョン: 0.7.1。** SSH の両端で同じ TypeScript バージョンを使用してください。
 
 通常の Codex 送信には[ストレージの制約](api.md#codex-storage-configuration)が適用されます。Windows では Codex への送信と dry-run はキューに登録する前に停止します。
 
@@ -26,7 +26,7 @@
 
 実行中の **Claude Code と Codex セッション**に、ローカルまたは SSH 経由でメッセージを送る TypeScript クライアントです。Node.js で動作し、Python は不要です。
 
-**0.7.0 の利用ガイドです。** パッケージ名は `session-peer`、CLI コマンドは **`session-peer`**。Relay サーバーやホスティングサービスは提供しません。
+**0.7.1 の利用ガイドです。** パッケージ名は `session-peer`、CLI コマンドは **`session-peer`**。Relay サーバーやホスティングサービスは提供しません。
 
 ## 機能と範囲
 
@@ -45,7 +45,7 @@ Relay 通信、wake/resume、Antigravity、自動更新は未実装です。未�
 
 ビルド後の `node dist/cli.js list --json` は Claude/Codex をまとめて表示し、`list --agent codex --json` は既知の home を検索します。公開 npm **0.1.0** では引き続き agent と Codex 一覧の home を明示します。バージョンを明示してインストールする方法や、パラメーターを明示する `list`・`send` の形式は、0.1.0 でも使えます。
 
-対象は既定の `~/.codex`、`CODEX_HOME`、macOS Orca 直下のアカウント home、JSON 配列 `SESSION_PEER_CODEX_HOMES` のみです。`--codex-home` は Codex 一覧を固定して無関係な設定エラーを回避し、`--agent claude` は Codex 探索を省略します。同じ home の別名は統合し、異なる home の同じ UUID は保持します。送信には各行の `codexHome` を使ってください。任意 home の不在はエラーではなく、明示した home の不在・不正は読み取れた行を保持して終了コード 1 を返します。一覧は writer を選択せず、メッセージを提出しません。[一覧契約](../PARITY.md#source-unified-listing-contract--16--020)に順序・診断・`--all`・SSH を記載しています。0.2.0の Codex 送信は `--codex-home` 省略時に一意で安定した live writer を選択します。明示 home でも既知の競合 home をすべて検査します。非アクティブなキュー送信には保存済みスレッド、全候補の非アクティブ検証、および `--codex-home HOME --allow-inactive-codex-home` が必要で、wake/resume は実行しません。Dry-run は提出しません。JSON に診断 `codexHomeResolution` と、ネイティブ出力にある場合のみ `queueId` を追加しますが、消費確認ではありません。[選択契約](../PARITY.md#source-codex-home-selection--17--020)を参照してください。公開 **0.1.0** には明示 live home が必要で、非アクティブ許可オプションはありません。SSH の両端には同じ TypeScript クライアントのバージョン（0.7.0）が必要です。
+対象は既定の `~/.codex`、`CODEX_HOME`、macOS Orca 直下のアカウント home、JSON 配列 `SESSION_PEER_CODEX_HOMES` のみです。`--codex-home` は Codex 一覧を固定して無関係な設定エラーを回避し、`--agent claude` は Codex 探索を省略します。同じ home の別名は統合し、異なる home の同じ UUID は保持します。送信には各行の `codexHome` を使ってください。任意 home の不在はエラーではなく、明示した home の不在・不正は読み取れた行を保持して終了コード 1 を返します。一覧は writer を選択せず、メッセージを提出しません。[一覧契約](../PARITY.md#source-unified-listing-contract--16--020)に順序・診断・`--all`・SSH を記載しています。0.2.0の Codex 送信は `--codex-home` 省略時に一意で安定した live writer を選択します。明示 home でも既知の競合 home をすべて検査します。非アクティブなキュー送信には保存済みスレッド、全候補の非アクティブ検証、および `--codex-home HOME --allow-inactive-codex-home` が必要で、wake/resume は実行しません。Dry-run は提出しません。JSON に診断 `codexHomeResolution` と、ネイティブ出力にある場合のみ `queueId` を追加しますが、消費確認ではありません。[選択契約](../PARITY.md#source-codex-home-selection--17--020)を参照してください。公開 **0.1.0** には明示 live home が必要で、非アクティブ許可オプションはありません。SSH の両端には同じ TypeScript クライアントのバージョン（0.7.1）が必要です。
 
 ### 0.2.0 CLI の使いやすさ
 
@@ -94,15 +94,15 @@ macOS / Linux / Windows native、Node **22.x の 22.13 以上、または 24.x**
 
 Node 22.x の 22.13 以上または 24.x を使用し、インストールする正確なバージョンの公開状況を確認してください。Python CLI も同じコマンド名を使うため、既存のインストールがあれば先に PATH を確認してください。
 
-**0.7.0 のインストール:** npm の導入・更新例を実行する前に、レジストリで公開状況と選択したリリースを確認してください。利用できない場合は[レビュー済みソースビルド](#ソースからビルド)を使います。
+**0.7.1 のインストール:** npm の導入・更新例を実行する前に、レジストリで公開状況と選択したリリースを確認してください。利用できない場合は[レビュー済みソースビルド](#ソースからビルド)を使います。
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
-npm install --global --ignore-scripts session-peer@0.7.0
+npm view session-peer@0.7.1 version dist.integrity
+npm install --global --ignore-scripts session-peer@0.7.1
 session-peer --version
 ```
 
-期待値は `session-peer 0.7.0 (typescript)`。
+期待値は `session-peer 0.7.1 (typescript)`。
 
 1. `session-peer list --agent claude --json` で宛先を探し、正確な PID を選びます。
 2. `session-peer send --to CLAUDE_PID --message 'Please reply after checking.' --dry-run --json` で提出せずに確認します。
@@ -121,7 +121,7 @@ npm run build
 node dist/cli.js --version
 npm pack --ignore-scripts
 # 任意のグローバルインストール前に PATH の既存コマンドを確認
-npm install --global --ignore-scripts ./session-peer-0.7.0.tgz
+npm install --global --ignore-scripts ./session-peer-0.7.1.tgz
 session-peer --version
 ```
 
@@ -131,7 +131,7 @@ session-peer --version
 
 インストール前後に `type -a session-peer` と `command -v session-peer` を確認します。他の実装も同名コマンドを提供するため、PATH 上の一つを選ぶか `node /absolute/path/dist/cli.js` を使ってください。`--force` で他の管理ツールのファイルを上書きしないでください。Python パッケージ・スキル・サービスを自動変更しません。削除は `npm uninstall --global session-peer` を使い、PATH を再確認します。
 
-Windows PowerShell では `Get-Command session-peer -All` で既存コマンドを確認します。Python CLI を置換せずに試すには、`npm ci --ignore-scripts`、`npm run build`、`npm pack --ignore-scripts` の後、`npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.0.tgz` を実行し、`& "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version` で確認します。同じ prefix の `npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer` で削除します。
+Windows PowerShell では `Get-Command session-peer -All` で既存コマンドを確認します。Python CLI を置換せずに試すには、`npm ci --ignore-scripts`、`npm run build`、`npm pack --ignore-scripts` の後、`npm install --prefix "$env:TEMP\session-peer-ts-source" --ignore-scripts .\session-peer-0.7.1.tgz` を実行し、`& "$env:TEMP\session-peer-ts-source\node_modules\.bin\session-peer.cmd" --version` で確認します。同じ prefix の `npm uninstall --prefix "$env:TEMP\session-peer-ts-source" session-peer` で削除します。
 
 ## 使い方
 
@@ -174,7 +174,7 @@ session-peer list --host alpha --host user@[2001:db8::1] \
 - 各宛先は順番に、事前確認 1 回とリクエスト最大 1 回だけを受けます。拒否や `unknown` になったホストは次のホストを止めず、再試行も別宛先への再送もしません。要素ごとに結果を確認してから判断してください。
 - `--ssh-opt` で使えるのは `-p PORT`、`-l USER`、`-i IDENTITY_FILE`、`-o Port=…`、`-o User=…`、`-o IdentityFile=…`、`-o IdentitiesOnly=yes|no`、`-4`、`-6` だけです。`ProxyCommand`、`LocalCommand`、`-F`、`Include`、`-J`/`ProxyJump`、`BatchMode`/`StrictHostKeyChecking` の変更を含むそれ以外はすべて拒否します（`unsupported_ssh_option`）。`-J` の代わりに `--ssh-jump` を使ってください。OpenSSH 自身の `-J` による踏み台接続には、コマンドラインの `BatchMode` と `StrictHostKeyChecking` が渡りません。
 - IPv6 リテラルは角括弧なし（`2001:db8::1`）でも角括弧付き（`[2001:db8::1]`、`user@[2001:db8::1]`）でも指定できます。ゾーン ID（`%`）は拒否します。
-- 結果に `sshUser` と `sshUserSource` が加わります。`USER@HOST` または `-l USER` なら `explicit`、`ssh -G` で確認できれば `ssh_config_or_local_default`、確認できなければ `sshUser:null` と `unknown` です。`-l` と `USER@HOST` の併用は拒否します。明示的なユーザーがない場合、ホストごとにローカルの `ssh -G` を 1 回（最大 5 秒）実行します。接続はしませんが、ssh(1)・ssh_config(5) のとおり通常の `ssh` と同様に SSH 設定を評価し、`Match exec` のコマンドも実行されます。
+- 結果に `sshUser` と `sshUserSource` が加わります。`USER@HOST` または `-l USER` なら `explicit`、`ssh -G` で確認できれば `ssh_config_or_local_default`、確認できなければ `sshUser:null` と `unknown` です。`-l` と `USER@HOST` の併用は拒否します。ユーザーが省略された場合の確認と経路候補のホスト設定の確認に、ローカルで `ssh -G` を実行します。接続はしませんが、ssh(1)・ssh_config(5) のとおり通常の `ssh` と同様に SSH 設定を評価し、`Match exec` のコマンドも実行されます。
 - 信頼境界は 2 つです。許可リストが対象とするのは、この CLI がコマンドラインで渡すオプションだけです。ユーザーの `~/.ssh/config`（およびシステム設定）は信頼されたユーザー設定であり、その `ProxyCommand`、`ProxyJump`、`Match exec` などは、自分で実行する `ssh` と同じく、この CLI が起動するすべての `ssh` に適用されます。
 
 Python を使わずに宛先を準備する方法（バージョンごとの専用インストールディレクトリ、整合性検証、所有権とロールバックの規則）と、パッケージのバージョンから独立したプロトコル互換性契約の設計案は [リモート配備 ADR](design/remote-deployment.md) にあります。まだ実装されておらず、上記の同一バージョン要件は引き続き適用されます。
@@ -188,9 +188,9 @@ Python を使わずに宛先を準備する方法（バージョンごとの専�
 - **送信者。** Claude Code 内では、`CLAUDE_CODE_MESSAGING_SOCKET` が登録済みの生存セッションのちょうど 1 つと一致する必要があります。そのセッションの一意で表示可能な名前（そうでなければ PID）が `From: claude:NAME` になります。Codex 内では、有効な `CODEX_THREAD_ID`（または `CODEX_SESSION_ID`）が `From: codex:UUID` になります。証拠が矛盾・入れ子・不正な場合は送信者を決めず、その場合は返信経路も生成しません。`--no-from` は From だけを省きます。
 - **自動 Reply-To。** 送信者があり `--no-reply-to` がなければ、ローカル送信には `transport=local` の URI を付けます。SSH 送信または `--reply-to` 指定時は `transport=ssh` の URI を付け、ホストは `--reply-to HOST`、`SESSION_PEER_REPLY_HOST`、`CC_PEER_REPLY_HOST`、この端末の tailnet 名・アドレスの順に決めます。ユーザーのないホストには現在のユーザーを付けます。ホストが見つからなければ SSH 経路は付けません。`--reply-address URI` は従来どおり明示的な代替手段です。`--reply-to`、`--reply-address`、`--no-reply-to` は併用できません。すべての URI は `--to` と同じパーサーで検証します。
 - **JSON。** `replyRoute` は生成した経路を示します。ローカル経路は `verified`（`same_machine_route`）、SSH 経路は `unverified`（`reverse_ssh_not_checked`）です。`--to` が URI の場合、`addressResolution` に転送方式を記録し、ローカルに配送したときは `normalizedFrom: "ssh_self"` も記録します。
-- **同一端末。** SSH の返信 URI は、ホストに現在の OS ユーザーが含まれ、この端末を正確な形で指し（厳密な `localhost`、正規表記の `127.x.y.z`、`::1`、`::ffff:127.x.y.z`、ホスト名、Tailscale の自ノード。`127.1` や `0177.0.0.1` のような非正規の数値表記や、`::7f00:1` のような IPv4 互換アドレスは該当しません）、`--host` や SSH オプション（`--ssh-jump` を含む）がない場合に限りローカルに配送します。ユーザーが異なる・ない場合は SSH のままです。
-- **Tailscale。** `tailscale status --json`（上限 3 秒）は経路のヒントとしてのみ使います。`Online` が真偽値 `true` のピア（MagicDNS 有効）は、指定した SSH エイリアスを宛先のまま使い、`HostName=<MagicDNS 名>` を追加します。`HostKeyAlias=<元の名前>` も追加しますが、ユーザー確認と同じ `ssh -G` の結果に SSH 設定の `HostKeyAlias` がすでにあればそれを保持し、確認に失敗した場合は何も上書きしません。このとき結果の `host` は MagicDNS 名、`sshHost` は指定したエイリアスです。`Online` が真偽値 `false` のピア（MagicDNS が無効でも）や曖昧な名前は SSH の前に拒否します（`tailscale_peer_offline`、`tailscale_destination_ambiguous`）。それ以外の `Online` 値、MagicDNS 無効、不明な名前、停止中・未導入の Tailscale、`SESSION_PEER_TAILSCALE=off` は通常の SSH として扱います。
-- **返信経路の確認。** `doctor --check-return-route [--reply-to USER@HOST]` は、診断対象の端末（`--host` の宛先またはこの端末）から `ssh … USER@HOST 'exit 0'` を実行します。batch モード、パスワード・キーボード対話プロンプトなし、厳格なホスト鍵、ホスト鍵の更新なし、制御ソケットなし、接続タイムアウト 5 秒です。8 秒の上限は最後の `ssh` コマンドだけに適用され、その前の Tailscale 状態（3 秒）と `ssh -G`（5 秒）の確認にはそれぞれ別の上限があります。`exit 0` は POSIX シェル、cmd.exe、PowerShell のいずれでも何もしないため、返信先はこれらのいずれかを既定シェルとする OpenSSH サーバーであればよいです（フィクスチャでの検証は POSIX の返信先のみ）。`returnRoute` は `verified` または `failed` と理由（`return_host_unavailable`、`return_host_is_receiver`、`ssh_executable_missing`、`authentication_failed`、`host_key_failed`、`timeout`、`transport_failed`、`remote_command_failed`）です。ローカルでの確認では、同一端末の現在のユーザーは SSH を使わずローカル経路として扱います。`--host` を使う場合、端末を指しうる返信先（DNS を使わずに判定：`localhost`、`*.localhost`、正規表記の 127.0.0.0/8 と 0.0.0.0/8、`::1`、`::`、それらの `::ffff:` マップ形式、IPv4 互換 IPv6（`::a.b.c.d`）、およびリゾルバーによって解釈が分かれるすべての非正規の数値表記：先頭ゼロ、4 部未満、16 進・8 進の部分、単一の整数、`127.1`・`0177.0.0.1`・`2130706433`・`4294967296` のような範囲外）は宛先が自分自身と解釈するため SSH の前に拒否します（`invalid_return_route`）。宛先側では、宛先自身の既知の名前（ユーザーにかかわらず）または証明できない数値表記の返信先が `return_host_is_receiver` として失敗し、検証済みのローカル経路とは報告しません。既知の名前とは OS のホスト名、または Tailscale の自ノードの名前・アドレスと完全に一致するものだけで、それ以外の DNS や LAN 上の別名は検出しません。リモート送信も、ループバックや非正規の数値表記の返信先を通知しません（`invalid_reply_host`）。自動実行も再試行もせず、片方向の接続成功をこの確認の代わりにはしません。この CLI が起動する他の `ssh` と同じく、この確認とその `ssh -G` によるユーザー確認は、確認する端末の信頼された SSH 設定（`ProxyCommand`、`Match exec` を含む）を使います（上記の信頼境界を参照）。コマンドラインの許可リストはその設定ファイルには適用されません。
+- **同一端末。** SSH の返信 URI は、ホストに現在の OS ユーザーが含まれ、この端末を正確な形で指し（厳密な `localhost`、正規表記の `127.x.y.z`、`::1`、`::ffff:127.x.y.z`、ホスト名、Tailscale の自ノード。`127.1` や `0177.0.0.1` のような非正規の数値表記や、`::7f00:1` のような IPv4 互換アドレスは該当しません）、`--host` や SSH オプション（`--ssh-jump` を含む）がない場合に限りローカルに配送します。ユーザーが異なる・ない場合は SSH のままです。SSH がインストールされている場合、ループバックでも完全な `ssh -G` の結果で同じホスト、22 番ポート、直接接続を確認します。曖昧な名前や DNS ルートを明示した名前も SSH のままです。SSH 実行ファイルがない場合は、それ以外の条件を満たす自ノードの経路をローカルに維持します。
+- **Tailscale。** `tailscale status --json`（上限 3 秒）は経路のヒントです。DNS 名と `100.64.0.0/10` または `fd7a:115c:a1e0::/48` の端末アドレスだけを使い、短い名前は同一 tailnet 内に限ります。明示的な DNS ルート、別の `HostName`、プロキシや制御ソケット（`--ssh-jump`、`--ssh-control-path` を含む）、または不完全な `ssh -G` の出力がある場合は OpenSSH に任せます。SSH 返信 URI は曖昧でない自ノード名で、22 番ポートへの直接接続設定が確認できるか SSH 実行ファイルがない場合のみローカル配送に切り替えます。明示された返信ホスト名は受信側で解決します。直接接続かつ別の宛先に割り当てられていないと確認できた候補がオフライン、または曖昧なら接続前に拒否します（`tailscale_peer_offline`、`tailscale_destination_ambiguous`）。MagicDNS が有効でオンラインなら `HostName` と、未設定の場合のみ元の名前の `HostKeyAlias` を追加できます。候補名で `Match` 規則を再確認し、ユーザー、ポート、設定済みのホスト鍵別名を維持します。2 回の照会は合計 5 秒までで、`Match exec` が実行されることがあります。適用時の `host` は MagicDNS 名、`sshHost` は指定名です。状態不明なら通常の SSH を使います。`SESSION_PEER_TAILSCALE=off` でヒントを無効にできます。
+- **返信経路の確認。** `doctor --check-return-route [--reply-to USER@HOST]` は、診断対象の端末（`--host` の宛先またはこの端末）から `ssh … USER@HOST 'exit 0'` を実行します。batch モード、パスワード・キーボード対話プロンプトなし、厳格なホスト鍵、ホスト鍵の更新なし、制御ソケットなし、接続タイムアウト 5 秒です。8 秒の上限は最後の `ssh` コマンドだけに適用され、その前の Tailscale 状態（3 秒）と `ssh -G`（5 秒）の確認にはそれぞれ別の上限があります。`exit 0` は POSIX シェル、cmd.exe、PowerShell のいずれでも何もしないため、返信先はこれらのいずれかを既定シェルとする OpenSSH サーバーであればよいです（フィクスチャでの検証は POSIX の返信先のみ）。`returnRoute` は `verified` または `failed` と理由（`return_host_unavailable`、`return_host_is_receiver`、`ssh_executable_missing`、`authentication_failed`、`host_key_failed`、`timeout`、`transport_failed`、`remote_command_failed`）です。ローカルでの確認では、上記の同一端末の条件に従ってローカル経路として扱います。`--host` を使う場合、端末を指しうる返信先（DNS を使わずに判定：`localhost`、`*.localhost`、正規表記の 127.0.0.0/8 と 0.0.0.0/8、`::1`、`::`、それらの `::ffff:` マップ形式、IPv4 互換 IPv6（`::a.b.c.d`）、およびリゾルバーによって解釈が分かれるすべての非正規の数値表記：先頭ゼロ、4 部未満、16 進・8 進の部分、単一の整数、`127.1`・`0177.0.0.1`・`2130706433`・`4294967296` のような範囲外）は宛先が自分自身と解釈するため SSH の前に拒否します（`invalid_return_route`）。宛先側では、宛先自身の既知の名前（ユーザーにかかわらず、`ssh -G` で確認した `HostName` を含む）または証明できない数値表記の返信先が `return_host_is_receiver` として失敗し、検証済みのローカル経路とは報告しません。宛先側で SSH 設定を完全に確認できない場合は接続前に `transport_failed` で返信経路確認が失敗します。既知の名前とは OS のホスト名、または Tailscale の自ノードの名前・アドレスに一致するもの（同一 IPv6 アドレスの別表記を含む）で、SSH 設定で確認できない DNS や LAN 上の別名は検出しません。リモート送信も、ループバックや非正規の数値表記の返信先を通知しません（`invalid_reply_host`）。自動実行も再試行もせず、片方向の接続成功をこの確認の代わりにはしません。この CLI が起動する他の `ssh` と同じく、この確認とその `ssh -G` によるユーザー確認は、確認する端末の信頼された SSH 設定（`ProxyCommand`、`Match exec` を含む）を使います（上記の信頼境界を参照）。設定されたプロキシが最終的なネットワーク宛先を選ぶ場合があり、接続前の確認で判断できるのは設定上の `HostName` までです。コマンドラインの許可リストはその設定ファイルには適用されません。
 
 ## 成功の意味と安全性
 
@@ -249,13 +249,13 @@ Python は開発時の比較基準です（v1.1.0、`8ca77cf31254c8287a2593fe484
 
 ## npm リリース
 
-公開 **0.3.2** は 2026-10-07 KST に検証されました（[固定された公開記録](../VALIDATION.md#public-032--2026-10-07-kst)）。以下のレジストリ照会で 0.7.0 の現在の公開状況と npm タグを確認してください。日付付きの準備記録は、その後の公開結果を証明しません。
+公開 **0.3.2** は 2026-10-07 KST に検証されました（[固定された公開記録](../VALIDATION.md#public-032--2026-10-07-kst)）。以下のレジストリ照会で 0.7.1 の現在の公開状況と npm タグを確認してください。日付付きの準備記録は、その後の公開結果を証明しません。
 
 0.2.1 は 2026-09-29 KST、0.2.0 は 2026-09-28 KST に公開・検証されました。
 [0.2.1 公開記録](../VALIDATION.md#public-021--2026-09-29-kst)を参照し（以降のリリースはそれぞれ日付付きの記録を追加します）、導入前に正確なバージョンと現在のタグを確認してください。
 
 ```sh
-npm view session-peer@0.7.0 version dist.integrity
+npm view session-peer@0.7.1 version dist.integrity
 npm view session-peer dist-tags
 ```
 
@@ -298,7 +298,7 @@ session-peer update --check --channel preview --output-format text
 実行中の CLI のパスからインストールの管理者を確実に特定できた場合にだけ示します。
 対象は、自身の `session-peer` ランチャーがこのパッケージを指す npm グローバル prefix
 （既定、Homebrew、nvm、nvm-windows、fnm。例：
-`npm install --global --ignore-scripts session-peer@0.7.0`）、マニフェストで
+`npm install --global --ignore-scripts session-peer@0.7.1`）、マニフェストで
 `session-peer` を宣言している pnpm・Yarn・Bun のグローバルストア、Volta、npx キャッシュ
 です。プロジェクトへのインストール（`npm_project`、`pnpm_project`）、ソースチェック
 アウト（`source`）、それ以外（`unknown`）では `updateCommand: null` と `guidance` の文だけを
@@ -391,4 +391,4 @@ native 観測は、macOS arm64 の厳密な Codex 0.160.1/0.162.1 と既存の�
 
 [配信観測の仕様](api.md#unreleased-local-delivery-observation--72)
 
-Linux・Windows の native 注入観測は未対応です。 0.7.0 のソースは選択できない Linux arm64 の Codex 0.162.1 候補（固定された上流 `aarch64-unknown-linux-musl` 実行ファイル、スキーマ、注入テスト 1 回）を記録しますが、Linux 観測を有効化しません。Linux の native 観測は引き続き未対応です。対応する POSIX ledger では、運用者が明示的に確認した受領を `operator_confirmed` として記録できますが、自動 ACK 収集ではありません。0.4.0 の範囲は、検証済みの macOS 観測と明示的な運用者確認です。Linux・Windows 観測と receipt bootstrap は [#130](https://github.com/abruption/session-peer-ts/issues/130)、[#131](https://github.com/abruption/session-peer-ts/issues/131)、[#132](https://github.com/abruption/session-peer-ts/issues/132) の後続作業です。
+Linux・Windows の native 注入観測は未対応です。 0.7.1 のソースは選択できない Linux arm64 の Codex 0.162.1 候補（固定された上流 `aarch64-unknown-linux-musl` 実行ファイル、スキーマ、注入テスト 1 回）を記録しますが、Linux 観測を有効化しません。Linux の native 観測は引き続き未対応です。対応する POSIX ledger では、運用者が明示的に確認した受領を `operator_confirmed` として記録できますが、自動 ACK 収集ではありません。0.4.0 の範囲は、検証済みの macOS 観測と明示的な運用者確認です。Linux・Windows 観測と receipt bootstrap は [#130](https://github.com/abruption/session-peer-ts/issues/130)、[#131](https://github.com/abruption/session-peer-ts/issues/131)、[#132](https://github.com/abruption/session-peer-ts/issues/132) の後続作業です。

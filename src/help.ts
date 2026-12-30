@@ -14,7 +14,8 @@ Transport:
   --remote-platform posix|win32       Remote shell platform
   --ssh-control-path SOCKET           Existing SSH control socket (one --host only)
   Tailscale status is a routing hint only (SESSION_PEER_TAILSCALE=off skips it):
-  known online peers use their MagicDNS name, known offline peers are refused.
+  Direct, unmapped SSH targets may use MagicDNS and refuse offline or ambiguous peers.
+  Rooted names, proxy/control paths and uncertain SSH configuration use ordinary SSH.
   --no-update-notice                  Suppress the opt-in cached update notice
   -h, --help                         Show command help`;
   if (command === 'receipt') return `Usage: session-peer receipt <operation> --json

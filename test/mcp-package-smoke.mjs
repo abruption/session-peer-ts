@@ -26,14 +26,38 @@ const pack = (cwd, destination) => {
 // Keep the parent end of the pipe open on overflow and SIGTERM. A timeout
 // kills only this fixture and must fail the test, never mask a hung companion.
 async function checkShutdown(bin, env, mode) {
-  const child = spawn(process.execPath, [bin], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  // An idle CLI can naturally exit before the parent receives the warning.
+  // Hold a separate pipe only for the late-signal test, and close it after
+  // the CLI's own signal listener handles TERM. The preload adds no listener.
+  const lateSignal = mode === 'overflow-signal';
+  const preload = new URL('./fixtures/mcp-shutdown-keepalive.mjs', import.meta.url).href;
+  const child = spawn(process.execPath, lateSignal ? ['--import', preload, bin] : [bin],
+    { env, stdio: lateSignal ? ['pipe', 'pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe'] });
+  const barrier = lateSignal ? child.stdio[3] : undefined;
   const closed = once(child, 'close');
-  const timer = setTimeout(() => child.kill('SIGKILL'), 10000);
-  let stdout = '', stderr = '', ready = false, pipeError;
+  let watchdogFired = false;
+  const timer = setTimeout(() => { watchdogFired = true; child.kill('SIGKILL'); }, 10000);
+  let stdout = '', stderr = '', ready = false, pipeError, barrierError;
+  let termAttempted = false, termAccepted = false, marker = '';
+  if (barrier) {
+    barrier.setEncoding('utf8');
+    barrier.on('error', error => { barrierError = error; });
+    barrier.on('data', chunk => {
+      if (marker.length + chunk.length > 'term-handled\n'.length) {
+        barrier.destroy(new Error('unexpected shutdown marker'));
+        return;
+      }
+      marker += chunk;
+      if (marker === 'term-handled\n') barrier.end();
+    });
+  }
   child.stdin.on('error', error => { pipeError = error; });
   child.stderr.on('data', chunk => {
     stderr += chunk;
-    if (mode === 'overflow-signal' && stderr.includes('unknown outcomes')) child.kill('SIGTERM');
+    if (lateSignal && !termAttempted && stderr.includes('unknown outcomes')) {
+      termAttempted = true;
+      termAccepted = child.kill('SIGTERM');
+    }
   });
   child.stdout.on('data', chunk => {
     stdout += chunk;
@@ -46,19 +70,27 @@ async function checkShutdown(bin, env, mode) {
   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n');
   try {
     const [code, signal] = await closed;
-    assert.equal(ready, true, mode);
+    const outcome = JSON.stringify({ mode, code, signal, watchdogFired, termAttempted, termAccepted,
+      markerReceived: marker === 'term-handled\n', barrierError: barrierError?.code ?? null });
+    assert.equal(watchdogFired, false, outcome);
+    assert.equal(ready, true, outcome);
     assert.equal(JSON.parse(stdout).id, 1);
     assert.doesNotMatch(stderr, /PRIVATE-SENTINEL/);
     if (mode.startsWith('overflow')) {
       assert.match(stderr, /unknown outcomes.*Do not retry automatically/);
       if (pipeError) assert.equal(pipeError.code, 'EPIPE');
-      assert.equal(code, 1, mode);
+      assert.equal(code, 1, outcome);
+      if (lateSignal) {
+        assert.ifError(barrierError);
+        assert.equal(termAccepted, true, outcome);
+        assert.equal(marker, 'term-handled\n', outcome);
+      }
     } else {
       assert.ifError(pipeError);
-      assert.equal(code, 0, mode);
+      assert.equal(code, 0, outcome);
     }
-    assert.equal(signal, null, mode);
-  } finally { clearTimeout(timer); child.stdin.destroy(); }
+    assert.equal(signal, null, outcome);
+  } finally { clearTimeout(timer); child.stdin.destroy(); barrier?.destroy(); }
 }
 try {
   const core = pack(process.cwd(), root);

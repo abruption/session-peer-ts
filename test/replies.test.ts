@@ -11,8 +11,10 @@ import { once } from 'node:events';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { reply, VERSION } from '../dist/protocol.js';
 import os from 'node:os';
+import { executable } from '../dist/process.js';
+import { sshConfig } from '../dist/ssh.js';
 import { syncBuiltinESMExports } from 'node:module';
-import { detectedHost, isSelf, localName, namesThisMachine, probeReturnRoute, replyUri, route, sender, unsafeReturnHost, type Tailnet } from '../dist/replies.js';
+import { detectedHost, isSelf, localName, localRoute, namesThisMachine, probeReturnRoute, replyUri, route, sender, unsafeReturnHost, type Tailnet } from '../dist/replies.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const posix = { skip: process.platform === 'win32' };
@@ -82,6 +84,19 @@ test('Tailscale status is a routing hint: online resolves, offline refuses, unkn
   assert.deepEqual(route('worker', status), { canonical: 'worker.tail.ts.net', hostName: 'worker.tail.ts.net', hostKeyAlias: 'worker' });
   assert.deepEqual(route('alice@100.64.0.2', status), { canonical: 'alice@worker.tail.ts.net', hostName: 'worker.tail.ts.net', hostKeyAlias: '100.64.0.2' });
   assert.deepEqual(route('worker.tail.ts.net', status), { canonical: 'worker.tail.ts.net' });
+  for (const rooted of ['worker.', 'sleepy.', 'worker.tail.ts.net.']) assert.deepEqual(route(rooted, status), { canonical: rooted });
+  assert.deepEqual(route('localhost', { ...status, nodes: [node('local', 'localhost')] }), { canonical: 'localhost' });
+  for (const DNSName of ['origin.localhost.', '127.1.'])
+    assert.deepEqual(route('100.64.0.2', { ...status, nodes: [{ ...statusJson.Peer.w, DNSName }] }), { canonical: '100.64.0.2' });
+  assert.deepEqual(route('fd7a:115c:a1e0:0:0:0:0:1', status), { canonical: 'origin.tail.ts.net', hostName: 'origin.tail.ts.net', hostKeyAlias: 'fd7a:115c:a1e0:0:0:0:0:1' });
+  const malformed = { ...status, nodes: [{ ...statusJson.Peer.w, ID: {}, TailscaleIPs: ['fd7a:115c:a1e0::2'] }, { ...statusJson.Peer.o, ID: {}, TailscaleIPs: ['fd7a:115c:a1e0:0:0:0:0:2'] }] };
+  assert.throws(() => route('fd7a:115c:a1e0::2', malformed), /tailscale_destination_ambiguous/);
+  const conflictingDns = { ...status, nodes: [statusJson.Peer.w, node('collision', 'worker', true, ['100.64.0.3'])] };
+  assert.throws(() => route('100.64.0.2', conflictingDns), /tailscale_destination_ambiguous/);
+  for (const address of ['100.63.255.255', '100.128.0.0', 'fd7a:115c:a1e1::1', '10.0.0.1', '100.064.0.2']) {
+    assert.deepEqual(route(address, { ...status, nodes: [node('bad-address', 'worker', true, [address])] }), { canonical: address });
+  }
+  assert.equal(route('worker', { ...status, nodes: [{ ...statusJson.Peer.w, TailscaleIPs: ['fe80::1%eth0'] }] }).hostName, 'worker.tail.ts.net');
   assert.deepEqual(route('elsewhere.example', status), { canonical: 'elsewhere.example' });
   assert.deepEqual(route('worker', undefined), { canonical: 'worker' });
   assert.throws(() => route('sleepy', status), /tailscale_peer_offline/);
@@ -89,7 +104,7 @@ test('Tailscale status is a routing hint: online resolves, offline refuses, unkn
   // Only boolean Online values are known states; anything else is ordinary SSH.
   for (const online of [undefined, null, 'true', 'false', 1, 0]) {
     const peer = { ID: 'm', HostName: 'maybe', DNSName: 'maybe.tail.ts.net.', ...(online === undefined ? {} : { Online: online }) };
-    assert.deepEqual(route('maybe', { magicDNS: true, nodes: [peer] }), { canonical: 'maybe' }, String(online));
+    assert.deepEqual(route('maybe', { magicDNS: true, suffix: 'tail.ts.net', nodes: [peer] }), { canonical: 'maybe' }, String(online));
   }
   // Without MagicDNS nothing is canonicalized, but a known-offline peer is still refused.
   assert.deepEqual(route('worker', tailnetOf(statusJson, false)), { canonical: 'worker' });
@@ -98,6 +113,8 @@ test('Tailscale status is a routing hint: online resolves, offline refuses, unkn
   assert.equal(detectedHost(tailnetOf(statusJson, false)), '100.64.0.1');
   assert.equal(detectedHost({ magicDNS: false, self: { TailscaleIPs: ['10.0.0.1', '100.128.0.1'] }, nodes: [] }), undefined);
   assert.equal(detectedHost(undefined), undefined);
+  assert.equal(detectedHost({ magicDNS: true, self: { DNSName: 'origin.localhost.' }, nodes: [] }), undefined);
+  assert.equal(detectedHost({ magicDNS: true, self: { DNSName: '127.1.' }, nodes: [] }), undefined);
 });
 
 test('same-machine routes require both this user and a local name', () => {
@@ -107,6 +124,39 @@ test('same-machine routes require both this user and a local name', () => {
   for (const destination of ['localhost', 'origin', `not-${me}@localhost`, `not-${me}@origin`, `${me}@worker`, `${me}@elsewhere`])
     assert.equal(isSelf(destination, status), false, destination);
   assert.equal(isSelf(`${me}@origin`, undefined), false);
+  assert.equal(isSelf(`${me}@origin.`, status), false);
+  assert.equal(isSelf(`${me}@origin`, { ...status, nodes: [...status.nodes, node('conflict', 'origin')] }), false);
+  assert.equal(isSelf(`${me}@localhost`, { ...status, nodes: [...status.nodes, node('collision', 'localhost')] }), true);
+  const own = hostname().toLowerCase();
+  if (!unsafeReturnHost(own) && own.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) assert.equal(isSelf(`${me}@${own}`, { ...status, nodes: [...status.nodes, { ID: 'conflict', DNSName: own.includes('.') ? own : `${own}.tail.ts.net.` }] }), false);
+  assert.equal(isSelf(`${me}@fd7a:115c:a1e0:0:0:0:0:1`, status), true);
+  assert.equal(namesThisMachine('bob@[FD7A:115C:A1E0:0000:0000:0000:0000:0001]', status), true);
+  assert.equal(namesThisMachine('bob@::ffff:100.64.0.1', status), true);
+  assert.equal(namesThisMachine('::1%lo0', status), true);
+  for (const address of ['::2', '::7f00:1', '::0.0.0.2', '10.0.0.1', '2001:db8::1', 'fe80::1%eth0']) {
+    const self = { ...statusJson.Self, TailscaleIPs: [address] };
+    const observed = { ...status, self, nodes: [self] };
+    assert.equal(isSelf(`${me}@${address}`, observed), false, address);
+    assert.equal(namesThisMachine(`bob@${address}`, observed), true, address);
+  }
+  assert.equal(namesThisMachine('bob@10.0.0.1', status), false);
+  for (const ShareeNode of ['false', 0, null]) {
+    const self = { ...statusJson.Self, HostName: 'display-only', ShareeNode };
+    const observed = { ...status, self, nodes: [self] };
+    assert.equal(isSelf(`${me}@origin`, observed), false);
+    assert.equal(namesThisMachine('bob@origin', observed), true);
+    assert.equal(isSelf(`${me}@origin`, { ...status, nodes: [...status.nodes, { ...self, ID: 'collision' }] }), false);
+  }
+  const zoneSelf = { ...statusJson.Self, TailscaleIPs: ['fe80::1%eth0'] };
+  assert.equal(namesThisMachine('bob@fe80::1', { ...status, self: zoneSelf }), true);
+  const extraSelf = { ...statusJson.Self, TailscaleIPs: ['10.0.0.1'] };
+  assert.equal(namesThisMachine('bob@::ffff:10.0.0.1', { ...status, self: extraSelf }), true);
+});
+
+test('a missing SSH executable preserves an otherwise unambiguous local reply route', async t => {
+  withEnv(t, { PATH: '' });
+  assert.equal(await localRoute(`${me}@localhost`), true);
+  assert.equal(await localRoute(`${me}@origin`, tailnetOf(statusJson)), true);
 });
 
 test('generated reply URIs round-trip through the structured parser', () => {
@@ -126,11 +176,33 @@ function fixture(t: TestContext) {
   const path = realpathSync(mkdtempSync(join(process.env.TASK_TEMP ?? tmpdir(), 'codex-replies-cli-')));
   mkdirSync(join(path, '.claude/sessions'), { recursive: true });
   t.after(() => rmSync(path, { recursive: true, force: true }));
-  const log = join(path, 'ssh-calls'), tsLog = join(path, 'tailscale-calls');
+  const log = join(path, 'ssh-calls'), tsLog = join(path, 'tailscale-calls'), configLog = join(path, 'ssh-config');
   writeFileSync(join(path, 'ssh'), `#!${process.execPath}
 const fs=require('node:fs'),{spawnSync}=require('node:child_process');
 const args=process.argv.slice(2);
-if(args.includes('-G')){if(process.env.FAKE_G==='fail')process.exit(255);console.log('user config-user'+(process.env.FAKE_HKA?'\\nhostkeyalias '+process.env.FAKE_HKA:''));process.exit(0);}
+if(args.includes('-G')){
+  fs.appendFileSync(${JSON.stringify(configLog)},JSON.stringify(args)+'\\n');
+  const config=${JSON.stringify(join(path, 'fixture-config'))};
+  if(fs.existsSync(config)){
+    const result=spawnSync('/usr/bin/ssh',['-F',config,...args],{encoding:'utf8',timeout:3000});
+    process.stdout.write(result.stdout||'');process.exitCode=result.status??1;return;
+  }
+  if(process.env.FAKE_G==='fail')process.exit(255);
+  const hint=args.find(arg=>arg.startsWith('HostName='));
+  if(hint&&process.env.FAKE_G==='stall-hint'){setTimeout(()=>{},15000);return;}
+  const dest=args[args.indexOf('--')+1].split('@');
+  const host=hint?.slice(9)||process.env.FAKE_HOSTNAME||dest.at(-1);
+  const login=dest.length===2?dest[0]:args.includes('-l')?args[args.indexOf('-l')+1]:'config-user';
+  console.log('user '+((hint&&process.env.FAKE_MATCH_USER)||process.env.FAKE_USER||login));
+  if(process.env.FAKE_G==='duplicate-user')console.log('user conflicting');
+  if(process.env.FAKE_G!=='missing')console.log('hostname '+host);
+  if(process.env.FAKE_G==='duplicate')console.log('hostname other.example');
+  const alias=(hint&&process.env.FAKE_MATCH_HKA)||process.env.FAKE_HKA;
+  if(alias)console.log('hostkeyalias '+alias);
+  if(process.env.FAKE_G!=='missing-port')console.log('port '+((hint&&process.env.FAKE_MATCH_PORT)||process.env.FAKE_PORT||(args.includes('-p')?args[args.indexOf('-p')+1]:'22')));
+  for(const key of ['PROXYJUMP','PROXYCOMMAND','CONTROLPATH']){const value=(hint&&process.env['FAKE_MATCH_'+key])||process.env['FAKE_'+key];if(value)console.log(key.toLowerCase()+' '+value);}
+  process.exit(0);
+}
 const input=fs.readFileSync(0,'utf8');fs.appendFileSync(${JSON.stringify(log)},JSON.stringify({args,input})+'\\n');
 const dest=args[args.indexOf('--')+1];
 if(args.at(-1)==='exit 0'){const mode=process.env.FAKE_PROBE;
@@ -158,7 +230,8 @@ if(!process.env.FAKE_TS)process.exit(1);process.stdout.write(process.env.FAKE_TS
     const [code] = await once(child, 'close'); clearTimeout(timer);
     return { code: code as number, stdout, value: format[0] === '--json' ? JSON.parse(stdout) : undefined };
   }
-  return { path, env, calls, tailscaleCalls, invoke };
+  const configs = (): string[][] => existsSync(configLog) ? readFileSync(configLog, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : [];
+  return { path, env, calls, configs, tailscaleCalls, invoke };
 }
 // A live Claude inbox registered as this test process; it is also the sender.
 async function inbox(t: TestContext, path: string, name = 'fixture') {
@@ -216,18 +289,132 @@ test('local send adds verified From and Reply-To only for a detected sender', po
   assert.equal(messages.length, 9); assert.deepEqual(f.calls(), []); assert.equal(f.tailscaleCalls(), 0);
 });
 
-test('Tailscale routing keeps the alias, resolves online peers and refuses offline peers before SSH', posix, async t => {
+test('configured SSH destinations outrank online, offline and ambiguous peer hints', posix, async t => {
+  const f = fixture(t);
+  const configured = { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts, FAKE_HOSTNAME: 'configured.example' };
+  const hosts = ['alice@worker', 'sleepy', 'twin'];
+  const result = await f.invoke(['list', '--agent', 'claude', ...hosts.flatMap(h => ['--host', h]),
+    '--ssh-opt=-p', '--ssh-opt=2222'], configured);
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.value.map((item: any) => item.host), hosts);
+  assert.deepEqual(f.configs(), hosts.map(h => ['-G', '-p', '2222', '--', h]));
+  assert.equal(f.calls().length, 6);
+  for (const { args } of f.calls()) {
+    assert.ok(args.includes('StrictHostKeyChecking=yes'));
+    assert.ok(args.includes('BatchMode=yes'));
+    assert.equal(args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg)), false);
+  }
+  const failed = await f.invoke(['list', '--agent', 'claude', '--host', 'worker', '--host', 'sleepy'],
+    { ...configured, FAKE_DOWN: 'worker' });
+  assert.equal(failed.code, 1);
+  assert.equal(failed.value[0].host, 'worker');
+  assert.equal(failed.value[1].ok, true);
+});
+
+test('device display names and shared DNS short names never select an SSH destination', () => {
+  for (const online of [true, false]) {
+    const display = { ...node('p', 'unique', online), HostName: 'alias' };
+    const shared = { ...node('q', 'alias', online), DNSName: 'alias.other.ts.net.', ShareeNode: true };
+    const status = { magicDNS: true, self: statusJson.Self, nodes: [display, shared] };
+    assert.deepEqual(route('alias', status), { canonical: 'alias' });
+    assert.deepEqual(route('alias', { ...status, nodes: [{ ...display, TailscaleIPs: ['alias'] }] }), { canonical: 'alias' });
+    assert.deepEqual(route('alias', { ...status, nodes: [{ ...shared, DNSName: 'alias.tail.ts.net.' }] }), { canonical: 'alias' });
+  }
+  for (const ShareeNode of [true, false, undefined, 'false', 0, null]) {
+    const owned = { ...statusJson.Peer.w, ShareeNode };
+    const observed = { magicDNS: true, suffix: 'tail.ts.net', nodes: [owned] };
+    assert.deepEqual(route('worker', observed), ShareeNode === undefined || ShareeNode === false ?
+      { canonical: 'worker.tail.ts.net', hostName: 'worker.tail.ts.net', hostKeyAlias: 'worker' } : { canonical: 'worker' });
+    assert.deepEqual(route('worker.tail.ts.net', observed), { canonical: 'worker.tail.ts.net' });
+  }
+  const self = { ...statusJson.Self, HostName: 'display-only' };
+  const status = { magicDNS: true, self, nodes: [self] };
+  assert.equal(isSelf(me + '@display-only', status), false);
+  assert.equal(namesThisMachine('display-only', status), true, 'veto a possible reverse probe to self');
+  assert.deepEqual(route('origin', { magicDNS: true, nodes: [self] }), { canonical: 'origin' });
+  assert.equal(route('origin', { ...status, suffix: 'other.ts.net' }).hostName, undefined);
+  assert.equal(route('origin', { magicDNS: true, nodes: [self], suffix: 'tail.ts.net' }).hostName, 'origin.tail.ts.net');
+});
+
+test('local OpenSSH evaluates mapped hosts and Match rules without making connections',
+  { skip: process.platform === 'win32' || !existsSync('/usr/bin/ssh') }, async t => {
+  const f = fixture(t);
+  writeFileSync(join(f.path, 'fixture-config'), [
+    'Host sleepy', '  HostName configured.invalid', '  HostKeyAlias explicit-key',
+    'Host *', '  User fixture', '  CanonicalizeHostname no',
+    'Match host worker.tail.ts.net', '  HostKeyAlias matched-key', '',
+  ].join('\n'), { mode: 0o600 });
+  const result = await f.invoke(['list', '--agent', 'claude', '--host', 'sleepy', '--host', 'worker'],
+    { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts });
+  assert.equal(result.code, 0);
+  assert.deepEqual(result.value.map((row: any) => [row.host, row.sshUser]),
+    [['sleepy', 'fixture'], ['worker.tail.ts.net', 'fixture']]);
+  const calls = f.calls();
+  assert.equal(calls.length, 4);
+  for (const { args } of calls) {
+    assert.equal(args.some(arg => arg.startsWith('HostKeyAlias=')), false);
+    assert.equal(args.includes('HostName=worker.tail.ts.net'), args.includes('worker'));
+  }
+});
+
+test('native OpenSSH configuration inspection reports direct and indirect routes without connecting', async t => {
+  let ssh: string;
+  try { ssh = executable('ssh'); } catch { t.skip('OpenSSH executable unavailable'); return; }
+  const root = realpathSync(mkdtempSync(join(process.env.TASK_TEMP ?? tmpdir(), 'ssh-config-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = join(root, 'config');
+  writeFileSync(config, ['Host direct', '  Port 2222', 'Host jumped', '  ProxyJump hop@bastion',
+    'Host proxied', '  ProxyCommand fixture-command', 'Host controlled', '  ControlPath fixture-socket',
+    'Host *', '  User fixture', ''].join('\n'), { mode: 0o600 });
+  for (const [name, port, indirect] of [['direct', '2222', false], ['jumped', '22', true], ['proxied', '22', true], ['controlled', '22', true]] as const) {
+    const result = await sshConfig(ssh, name, { args: ['-F', config] }, true);
+    assert.equal(result.hostName, name);
+    assert.equal(result.port, port);
+    assert.equal(result.indirect, indirect);
+  }
+});
+
+test('configured and explicit indirect routes bypass Tailscale hints and offline refusals', posix, async t => {
+  const f = fixture(t), on = { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts };
+  for (const extra of [{ FAKE_PROXYJUMP: 'hop@bastion' }, { FAKE_PROXYCOMMAND: 'fixture-command' }, { FAKE_CONTROLPATH: 'fixture-socket' }]) {
+    const result = await f.invoke(['list', '--agent', 'claude', '--host', 'worker', '--host', 'sleepy'], { ...on, ...extra });
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.value.map((row: any) => row.host), ['worker', 'sleepy']);
+    assert.ok(f.calls().slice(-4).every(call => !call.args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg))));
+  }
+  for (const extra of [{ FAKE_MATCH_PORT: '2222' }, { FAKE_MATCH_PROXYJUMP: 'hop@bastion' }, { FAKE_MATCH_PROXYCOMMAND: 'fixture-command' }, { FAKE_MATCH_CONTROLPATH: 'fixture-socket' }]) {
+    const result = await f.invoke(['list', '--agent', 'claude', '--host', 'worker'], { ...on, ...extra });
+    assert.equal(result.value.host, 'worker');
+    assert.ok(f.calls().slice(-2).every(call => !call.args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg))));
+  }
+  const jumped = await f.invoke(['list', '--agent', 'claude', '--host', 'sleepy', '--ssh-jump', 'hop@bastion'], on);
+  assert.equal(jumped.value.ok, true);
+  assert.equal(jumped.value.host, 'sleepy');
+  assert.ok(f.calls().slice(-2).every(call => !call.args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg))));
+  const socket = join(f.path, 'control.sock'), server = createServer();
+  server.listen(socket); await once(server, 'listening');
+  t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+  const controlled = await f.invoke(['list', '--agent', 'claude', '--host', 'sleepy', '--ssh-control-path', socket], on);
+  assert.equal(controlled.value.ok, true);
+  assert.equal(controlled.value.host, 'sleepy');
+  assert.ok(f.calls().slice(-2).every(call => !call.args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg))));
+});
+
+test('Tailscale routing keeps the alias, resolves online peers and refuses offline peers before connection', posix, async t => {
   const f = fixture(t), on = { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts };
   const listed = await f.invoke(['list', '--agent', 'claude', '--host', 'worker', '--host', 'sleepy', '--host', 'elsewhere', '--ssh-opt=-p', '--ssh-opt=2222'], on);
   assert.equal(listed.code, 1); assert.equal(f.tailscaleCalls(), 1);
   const [worker, sleepy, elsewhere] = listed.value;
   assert.equal(worker.ok, true); assert.equal(worker.host, 'worker.tail.ts.net'); assert.equal(worker.sshHost, 'worker');
   assert.equal(sleepy.ok, false); assert.equal(sleepy.error, 'tailscale_peer_offline'); assert.equal(sleepy.submitted, false); assert.equal(sleepy.host, 'sleepy');
+  assert.equal(sleepy.sshUser, 'config-user');
   assert.equal(elsewhere.ok, true); assert.equal(elsewhere.host, 'elsewhere');
   const calls = f.calls();
   assert.deepEqual(calls.map(call => call.args[call.args.indexOf('--') + 1]), ['worker', 'worker', 'elsewhere', 'elsewhere']);
   assert.deepEqual(calls[0]!.args.slice(0, -1), ['-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=10',
-    '-o', 'HostName=worker.tail.ts.net', '-o', 'HostKeyAlias=worker', '-p', '2222', '--', 'worker']);
+    '-p', '2222', '-o', 'HostName=worker.tail.ts.net', '-o', 'HostKeyAlias=worker', '--', 'worker']);
+  assert.deepEqual(f.configs().slice(0, 2), [['-G', '-p', '2222', '--', 'worker'],
+    ['-G', '-p', '2222', '-o', 'HostName=worker.tail.ts.net', '--', 'worker']]);
   assert.equal(calls[2]!.args.some(arg => arg.startsWith('HostName=')), false);
   const single = await f.invoke(['list', '--agent', 'claude', '--host', 'sleepy'], on);
   assert.equal(single.value.error, 'tailscale_peer_offline'); assert.equal(single.code, 1);
@@ -239,9 +426,8 @@ test('Tailscale routing keeps the alias, resolves online peers and refuses offli
     assert.equal(f.calls().slice(before).some(call => call.args.some(arg => arg.startsWith('HostName='))), false);
   }
   assert.equal(f.tailscaleCalls(), 4);
-  // A HostKeyAlias pinned in ssh_config (seen through the same ssh -G) is kept;
-  // an unreadable configuration is never overridden either. HostName is still canonical.
-  for (const [extra, expected] of [[{ FAKE_HKA: 'pinned-worker-key' }, false], [{ FAKE_G: 'fail' }, false], [{}, true]] as const) {
+  // Retain pinned aliases, including a Match host block triggered by the candidate.
+  for (const [extra, expected] of [[{ FAKE_HKA: 'pinned-worker-key' }, false], [{ FAKE_MATCH_HKA: 'matched-key' }, false], [{}, true]] as const) {
     for (const destination of ['worker', 'audit@worker']) {
       const before = f.calls().length;
       const result = await f.invoke(['list', '--agent', 'claude', '--host', destination], { ...on, ...extra });
@@ -253,6 +439,102 @@ test('Tailscale routing keeps the alias, resolves online peers and refuses offli
       }
     }
   }
+});
+
+test('incomplete SSH configuration leaves routing to OpenSSH without inferred options', posix, async t => {
+  const f = fixture(t);
+  for (const mode of ['fail', 'missing', 'duplicate', 'missing-port']) {
+    const before = f.calls().length;
+    const result = await f.invoke(['list', '--agent', 'claude', '--host', 'audit@worker', '--host', 'sleepy'],
+      { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts, FAKE_G: mode });
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.value.map((row: any) => row.host), ['audit@worker', 'sleepy']);
+    assert.equal(f.calls().slice(before).length, 4);
+    for (const { args } of f.calls().slice(before))
+      assert.equal(args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg)), false);
+  }
+  const result = await f.invoke(['list', '--agent', 'claude', '--host', 'worker'],
+    { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts, FAKE_HKA: 'key-one', FAKE_MATCH_HKA: 'key-two' });
+  assert.equal(result.value.host, 'worker');
+  assert.ok(f.calls().slice(-2).every(call => !call.args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg))));
+});
+
+test('explicit DNS roots and inconsistent login metadata cannot enable a routing hint', posix, async t => {
+  const f = fixture(t);
+  for (const [name, extra, login] of [
+    ['worker.', {}, 'config-user'],
+    ['sleepy.', {}, 'config-user'],
+    ['worker.tail.ts.net.', {}, 'config-user'],
+    ['worker', { FAKE_HOSTNAME: 'worker.' }, 'config-user'],
+    ['sleepy', { FAKE_HOSTNAME: 'sleepy.' }, 'config-user'],
+    ['worker', { FAKE_MATCH_USER: 'other' }, 'config-user'],
+    ['worker', { FAKE_G: 'duplicate-user' }, null],
+    ['audit@worker', { FAKE_USER: 'other' }, 'audit'],
+    ['audit@worker', { FAKE_MATCH_USER: 'other' }, 'audit'],
+    ['worker', { FAKE_G: 'stall-hint' }, 'config-user'],
+  ] as const) {
+    const result = await f.invoke(['list', '--agent', 'claude', '--host', name],
+      { SESSION_PEER_TAILSCALE: '', FAKE_TS: ts, ...extra });
+    assert.equal(result.code, 0);
+    assert.equal(result.value.host, name);
+    assert.equal(result.value.sshUser, login);
+    for (const { args } of f.calls().slice(-2))
+      assert.equal(args.some(arg => /^(HostName|HostKeyAlias)=/.test(arg)), false);
+  }
+});
+
+test('a missing or empty suffix falls back to the legacy suffix or the self DNS name', posix, async t => {
+  const f = fixture(t);
+  for (const extra of [{}, { MagicDNSSuffix: 'tail.ts.net.', Self: undefined }]) {
+    const status = { ...statusJson, ...extra, CurrentTailnet: { MagicDNSEnabled: false, MagicDNSSuffix: '' } };
+    const offline = await f.invoke(['list', '--agent', 'claude', '--host', 'sleepy'],
+      { SESSION_PEER_TAILSCALE: '', FAKE_TS: JSON.stringify(status) });
+    assert.equal(offline.value.error, 'tailscale_peer_offline');
+  }
+  assert.deepEqual(f.calls(), []);
+});
+
+test('explicit reply hosts stay unchanged and a mapped self alias stays on SSH', posix, async t => {
+  const f = fixture(t), { socket, messages } = await inbox(t, f.path);
+  const env = { CLAUDE_CODE_MESSAGING_SOCKET: socket, SESSION_PEER_TAILSCALE: '', FAKE_TS: ts };
+  for (const alias of ['worker', 'sleepy', 'twin']) {
+    const result = await f.invoke(['send', '--to', 'fixture', '--message', 'body', '--dry-run', '--reply-to', alias], env);
+    assert.equal(result.value.status, 'validated');
+    assert.equal(reply(result.value.replyRoute.uri).host, me + '@' + alias);
+  }
+  const name = me + '@origin';
+  const uri = replyUri({ agent: 'claude', id: 'fixture' }, name);
+  const result = await f.invoke(['send', '--to', uri, '--message', 'body', '--no-reply-to'],
+    { ...env, FAKE_HOSTNAME: 'elsewhere.example', FAKE_DOWN: name });
+  assert.equal(result.value.error, 'ssh_unreachable');
+  assert.equal(result.value.addressResolution.transport, 'ssh');
+  assert.equal(f.calls().length, 1);
+  assert.equal(messages.length, 0);
+});
+
+test('self reply routing refuses ambiguous names and preserves SSH mappings for loopback', posix, async t => {
+  const f = fixture(t), { messages } = await inbox(t, f.path);
+  const conflict = { ...statusJson, Peer: { ...statusJson.Peer, collision: node('c', 'origin') } };
+  const on = { SESSION_PEER_TAILSCALE: '', FAKE_TS: JSON.stringify(conflict) };
+  const target = (name: string) => replyUri({ agent: 'claude', id: 'fixture' }, me + '@' + name);
+  const send = (name: string, extra = {}) => f.invoke(['send', '--to', target(name), '--message', 'body', '--no-reply-to'], { ...on, ...extra });
+  const ambiguous = await send('origin');
+  assert.equal(ambiguous.value.error, 'tailscale_destination_ambiguous');
+  assert.equal(ambiguous.value.addressResolution.transport, 'ssh');
+  for (const name of ['localhost', '127.0.0.1']) {
+    const mapped = await send(name, { FAKE_HOSTNAME: 'other.example', FAKE_DOWN: me + '@' + name });
+    assert.equal(mapped.value.error, 'ssh_unreachable');
+    assert.equal(mapped.value.addressResolution.transport, 'ssh');
+  }
+  for (const extra of [{ FAKE_PORT: '2222' }, { FAKE_PROXYJUMP: 'hop@bastion' }, { FAKE_PROXYCOMMAND: 'fixture-command' }, { FAKE_CONTROLPATH: 'fixture-socket' }, { FAKE_G: 'fail' }, { FAKE_G: 'missing-port' }]) {
+    const result = await send('localhost', { ...extra, FAKE_DOWN: me + '@localhost' });
+    assert.equal(result.value.error, 'ssh_unreachable');
+    assert.equal(result.value.addressResolution.transport, 'ssh');
+  }
+  assert.equal(messages.length, 0);
+  const direct = await send('localhost');
+  assert.equal(direct.value.addressResolution.transport, 'local');
+  assert.equal(messages.length, 1);
 });
 
 test('remote send carries the detected SSH return route; self reply URIs normalize to local', posix, async t => {
@@ -303,6 +585,26 @@ test('remote send carries the detected SSH return route; self reply URIs normali
   assert.equal(f.calls().length, before); assert.equal(messages.length, 2);
 });
 
+test('remote reverse probe refuses an SSH alias for any observed receiver address', posix, async t => {
+  const f = fixture(t);
+  const self = { ...statusJson.Self, TailscaleIPs: [...statusJson.Self.TailscaleIPs, '10.0.0.1'] };
+  const observed = { magicDNS: true, self, nodes: [self] };
+  withEnv(t, { PATH: f.path + delimiter + process.env.PATH, FAKE_PROBE: 'ok' });
+  for (const FAKE_HOSTNAME of ['10.0.0.1', '::ffff:10.0.0.1', 'fd7a:115c:a1e0:0:0:0:0:1', 'origin.tail.ts.net']) {
+    withEnv(t, { FAKE_HOSTNAME });
+    assert.deepEqual(await probeReturnRoute('bob@alias', observed, true),
+      { status: 'failed', transport: 'ssh', host: 'bob@alias', reason: 'return_host_is_receiver' });
+  }
+  for (const ShareeNode of ['false', 0, null]) {
+    const unclear = { ...self, HostName: 'display-only', ShareeNode };
+    withEnv(t, { FAKE_HOSTNAME: 'origin' });
+    assert.equal((await probeReturnRoute('bob@alias', { ...observed, self: unclear, nodes: [unclear] }, true)).reason, 'return_host_is_receiver');
+  }
+  withEnv(t, { FAKE_HOSTNAME: '10.0.0.2' });
+  assert.equal((await probeReturnRoute('bob@alias', observed, true)).status, 'verified');
+  assert.equal(f.calls().length, 1);
+});
+
 test('doctor --check-return-route is an explicit bounded probe; forward success never implies reverse', posix, async t => {
   const f = fixture(t);
   for (const [args, error] of [[['doctor', '--reply-to', 'a@b'], 'inapplicable_option'], [['list', '--check-return-route'], 'inapplicable_option'],
@@ -342,6 +644,16 @@ test('doctor --check-return-route is an explicit bounded probe; forward success 
   const sequence = f.calls().slice(before);
   assert.deepEqual(sequence.map(call => call.args[call.args.indexOf('--') + 1]), ['worker', 'worker', 'bob@origin', 'peer', 'peer', 'bob@origin']);
   assert.deepEqual(JSON.parse(sequence[1]!.input).args.slice(-2), ['--return-route-host', 'bob@origin']);
+  const mappedReceiver = await f.invoke(['doctor', '--agent', 'claude', '--host', 'worker', '--check-return-route', '--reply-to', 'bob@alias'], { FAKE_HOSTNAME: 'localhost', FAKE_PROBE: 'ok' });
+  assert.equal(mappedReceiver.value.returnRoute.reason, 'return_host_is_receiver');
+  assert.equal(mappedReceiver.value.returnRoute.status, 'failed');
+  assert.notEqual(f.calls().at(-1)?.args.at(-1), 'exit 0');
+  for (const FAKE_G of ['fail', 'missing-port', 'duplicate']) {
+    const result = await f.invoke(['doctor', '--agent', 'claude', '--host', 'worker', '--check-return-route', '--reply-to', 'bob@alias'], { FAKE_G, FAKE_PROBE: 'ok' });
+    assert.equal(result.value.returnRoute.reason, 'transport_failed');
+    assert.equal(result.value.returnRoute.status, 'failed');
+    assert.notEqual(f.calls().at(-1)?.args.at(-1), 'exit 0');
+  }
   // A loopback return host would name the receiver, so it is refused before any SSH.
   const quiet = f.calls().length;
   for (const target of [`${me}@localhost`, 'bob@127.0.0.1', 'bob@[::1]', ...['127.1', '2130706433', '0', '[::ffff:127.0.0.1]', '0x7f.1', '0177.0.0.1', '017700000001', '[::ffff:7f00:1]', '[::]', '0.0.0.0', '6425673729', '4294967296', '18446744075840258049', '[::7f00:1]', '[::127.0.0.1]'].map(name => `bob@${name}`)]) {
@@ -391,6 +703,9 @@ test('return-host refusal fails closed; local normalization accepts only canonic
     '::1', '[::1]', '::', '[::ffff:127.0.0.1]', '::ffff:7f00:1', '::7f00:1', '::127.0.0.1', '::a00:1']) assert.equal(unsafeReturnHost(`bob@${name}`), true, name);
   for (const name of ['10.0.0.1', '100.64.0.1', '128.0.0.1', '2001:db8::1', '::ffff:10.0.0.1', 'worker', 'localhost.example', '1password'])
     assert.equal(unsafeReturnHost(`bob@${name}`), false, name);
+  for (const name of ['::2', '::0.0.0.2', '::ffff', '::1:0']) assert.equal(unsafeReturnHost(name), true, name);
+  assert.equal(unsafeReturnHost('::1:0:0'), false);
+  assert.equal(localName('[::1'), false);
   // Strict local delivery: exact localhost, canonical 127.x.y.z, ::1 and canonical mapped loopback only.
   for (const name of ['localhost', '127.0.0.1', '127.5.6.7', '::1', '[::1]', '[::ffff:127.0.0.1]', '::ffff:7f00:1']) assert.equal(localName(`bob@${name}`), true, name);
   for (const name of ['a.localhost', '0.0.0.0', '::', '127.1', '2130706433', '0177.0.0.1', '0x7f.0.0.1', '6425673729', '4294967296', '18446744075840258049',

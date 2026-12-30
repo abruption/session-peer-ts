@@ -16,6 +16,25 @@ for that same SHA on Node 22 and 24 before approving publication. Record the
 local evidence with the release review. Hosted CI success covers the automated
 workflow and does not establish that the Mac mini checks ran.
 
+## 0.7.1 release preparation
+
+The 0.7.1 patch retains the existing CLI, native observation and skill
+compatibility bounds. Use the exact-main validation, source and archive
+approval procedure below. The stable dispatch uses `version=0.7.1`,
+`mode=stable-stage` and `confirmation=session-peer@0.7.1 stable-stage`.
+The expected registry baselines are the verified `latest=0.7.0`
+and the unchanged `preview=0.1.0-preview.1`. The staged npm environment
+and final stage approval remain separately protected.
+
+SSH reply URIs require confirmed direct, same-host SSH configuration on port
+22 when SSH is installed, including loopback names. Explicitly configured
+proxy/control paths, nondefault ports and failed or incomplete configuration
+inspection keep the URI on SSH. SSH aliases supplied as return addresses are
+resolved by the recipient. Both endpoints should use the same patch version.
+
+The optional `session-peer-mcp` source companion now requires the matching
+`session-peer@0.7.1`; the core publication workflow covers only the core.
+
 ## 0.7.0 release preparation
 
 The 0.7.0 changes cover the execution layer, the aligned README and guide entry

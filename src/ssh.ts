@@ -109,22 +109,38 @@ export function jumpOptions(ssh: string, jump: SshJump, platform: NodeJS.Platfor
   return ['-o', 'ControlMaster=no', '-o', 'ControlPath=none', '-o', 'ProxyUseFdpass=no', '-o', `ProxyCommand=${command}`];
 }
 // Like Python, ask OpenSSH which login user applies without connecting. With
-// `force`, `ssh -G` also runs for an explicit user so the caller can see a
-// configured HostKeyAlias (`read` says whether the configuration was read).
-export async function sshConfig(ssh: string, destination: string, options: SshOptions, force = false): Promise<{ user: SshUser; read: boolean; hostKeyAlias?: string }> {
+// `force`, inspect the destination even for an explicit login. Partial
+// output can supply user metadata but cannot authorize a routing hint.
+export async function sshConfig(ssh: string, destination: string, options: SshOptions, force = false, timeout = 5000):
+    Promise<{ user: SshUser; hostName?: string; hostKeyAlias?: string; port?: string; indirect?: boolean }> {
   const at = destination.lastIndexOf('@');
   const explicit: SshUser | undefined = at > 0 ? { sshUser: destination.slice(0, at), sshUserSource: 'explicit' } :
     options.user ? { sshUser: options.user, sshUserSource: 'explicit' } : undefined;
-  if (explicit && !force) return { user: explicit, read: false };
-  const done = await run(ssh, ['-G', ...options.args, '--', destination], { timeout: 5000 });
-  let user: SshUser = explicit ?? { sshUser: null, sshUserSource: 'unknown' }, hostKeyAlias: string | undefined;
-  if (done.interrupted || done.code !== 0) return { user, read: false };
+  const fallback: SshUser = explicit ?? { sshUser: null, sshUserSource: 'unknown' };
+  if ((explicit && !force) || timeout < 1) return { user: fallback };
+  const done = await run(ssh, ['-G', ...options.args, '--', destination], { timeout });
+  if (done.interrupted || done.code !== 0) return { user: fallback };
+  const fields = new Map<string, string>();
+  let valid = true, invalidUser = false;
   for (const line of done.stdout.split(/\r?\n/)) {
-    const match = /^(user|hostkeyalias) (\S[^\x00-\x1f\x7f]{0,254})$/i.exec(line);
-    if (match?.[1]!.toLowerCase() === 'hostkeyalias') hostKeyAlias = match[2]!.trim();
-    else if (match && !explicit) user = { sshUser: match[2]!.trim(), sshUserSource: 'ssh_config_or_local_default' };
+    if (!/^\s*(user|hostname|hostkeyalias|port|proxyjump|proxycommand|controlpath)\b/i.test(line)) continue;
+    const match = /^(user|hostname|hostkeyalias|port|proxyjump|proxycommand|controlpath) (\S[^\x00-\x1f\x7f]{0,4095})$/i.exec(line);
+    if (!match || fields.has(match[1]!.toLowerCase())) {
+      valid = false;
+      if (/^\s*user\b/i.test(line)) invalidUser = true;
+      continue;
+    }
+    fields.set(match[1]!.toLowerCase(), match[2]!.trim());
   }
-  return { user, read: true, ...(hostKeyAlias ? { hostKeyAlias } : {}) };
+  const login = fields.get('user'), hostName = fields.get('hostname'), hostKeyAlias = fields.get('hostkeyalias');
+  const user: SshUser = !explicit && login && login.length <= 255 && !invalidUser ? { sshUser: login, sshUserSource: 'ssh_config_or_local_default' } : fallback;
+  const port = fields.get('port');
+  if (!valid || !login || login.length > 255 || (explicit && login !== explicit.sshUser) || !hostName || hostName.length > 255 || /\s/.test(hostName) || (hostKeyAlias?.length ?? 0) > 255 || !port || !/^[1-9]\d{0,4}$/.test(port) || Number(port) > 65535) return { user };
+  const indirect = ['proxyjump', 'proxycommand', 'controlpath'].some(key => {
+    const value = fields.get(key);
+    return value !== undefined && value.toLowerCase() !== 'none';
+  });
+  return { user, hostName, hostKeyAlias, port, indirect };
 }
 export async function sshUser(ssh: string, destination: string, options: SshOptions): Promise<SshUser> {
   return (await sshConfig(ssh, destination, options)).user;
